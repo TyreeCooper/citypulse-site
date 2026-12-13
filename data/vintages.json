@@ -1,0 +1,13 @@
+{
+  "live_feeds": "offline",
+  "lodes": "LODES 2024",
+  "acs": "ACS 2019\u20132023 5-yr",
+  "acs_note": "American Community Survey table B01003, 2019\u20132023 five-year estimates. Not a single year and not the 2020\u20132024 release.",
+  "aadt": "GDOT AADT 2023",
+  "roads": "TIGER 2024 primary and secondary roads",
+  "roads_note": "Volume is interpolated from the nearest GDOT count station within 350 m. OSM Overpass did not respond, so the lines are Census TIGER, not OpenStreetMap.",
+  "gtfs": "MARTA weekday GTFS schedule",
+  "airport": "ATL monthly report, July 2026",
+  "tsa": "TSA national throughput, 2026-12-10",
+  "ntd": "NTD MARTA, 2026-10"
+}
