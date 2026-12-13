@@ -10,14 +10,14 @@ const TOGGLES = [
   ["office", "Office jobs per acre", false],
   ["industrial", "Industrial jobs per acre", false],
   ["transport", "Transport jobs per acre", false],
-  ["landuse", "Commercial land use", true],
-  ["parks", "Parks", true],
-  ["venues", "Venues", true],
-  ["population", "Where people live", true],
+  ["landuse", "Commercial land use", false],
+  ["parks", "Parks", false],
+  ["venues", "Venues", false],
+  ["population", "Where people live", false],
   ["roads", "Road volume, interpolated", true],
-  ["stations", "Count stations without a road line", true],
+  ["stations", "Count stations without a road line", false],
   ["flows", "Commuter flows (estimate)", false],
-  ["schedule", "Weekday scheduled stops", true],
+  ["schedule", "Weekday scheduled stops", false],
   ["vehicles", "Transit vehicles", true],
   ["routes", "Rail lines", true],
   ["jobs", "All-jobs heat (estimate)", false],
@@ -44,15 +44,18 @@ const DISABLED = [
   ["Popular times", "Unknown. Not using restricted sources."],
 ];
 
-const MODES = {
-  all: ["activity", "landuse", "parks", "venues", "population", "roads", "stations", "schedule", "vehicles", "routes"],
-  traffic: ["roads", "stations", "incidents"],
-  transit: ["vehicles", "routes", "schedule", "stops"],
-  events: ["venues", "activity", "events"],
-  weather: ["radar", "gauges", "road_weather"],
-  airport: ["activity", "transport", "venues", "routes"],
-  movement: ["flows", "roads", "schedule", "vehicles", "routes"],
+/* One story per tab. "full" layers carry the tab at full strength; "context" layers stay visible at 20%. */
+const MODE_SPEC = {
+  all: { full: ["activity", "routes", "roads", "vehicles"], context: [], primary: "activity" },
+  traffic: { full: ["roads", "stations", "incidents"], context: ["activity"], primary: "roads" },
+  transit: { full: ["vehicles", "routes", "schedule", "stops"], context: ["activity", "roads"], primary: "schedule" },
+  events: { full: ["venues", "events"], context: ["activity", "routes"], primary: "venues" },
+  weather: { full: ["radar", "gauges", "road_weather"], context: ["activity", "roads"], primary: "radar" },
+  airport: { full: ["transport", "routes"], context: ["activity"], primary: "transport" },
+  movement: { full: ["flows", "schedule", "vehicles", "routes"], context: ["activity", "roads"], primary: "flows" },
 };
+const MODES = Object.fromEntries(Object.entries(MODE_SPEC).map(([k, v]) => [k, v.full.concat(v.context)]));
+const TIME_MODES = new Set(["transit", "movement"]);
 
 const map = new maplibregl.Map({
   container: "map",
@@ -247,13 +250,14 @@ function tuneBasemap() {
 
 /* Annual traffic volume: muted steel blue, distinct from cyan transit and amber activity.
    Width follows vehicles per day and zoom. Annual counts, never congestion or speed. */
-const TRAFFIC_COLOR = ["interpolate", ["linear"], ["coalesce", ["get", "aadt"], 0], 5000, "#4F6D8A", 40000, "#6F92B5", 150000, "#9DBEDF"];
+const TRAFFIC_COLOR = ["step", ["coalesce", ["get", "aadt"], 0], "#4F6D8A", 25000, "#6F92B5", 75000, "#86A9CC", 150000, "#9DBEDF"];
 function trafficWidth(k) {
   const a = ["coalesce", ["get", "aadt"], 0];
-  const w = (lo, hi) => ["interpolate", ["linear"], a, 5000, lo * k, 25000, (lo + (hi - lo) * 0.25) * k, 75000, (lo + (hi - lo) * 0.6) * k, 200000, hi * k];
+  const w = (lo, hi) => ["step", a, lo * k, 25000, (lo + (hi - lo) * 0.3) * k, 75000, (lo + (hi - lo) * 0.62) * k, 150000, hi * k];
   return ["interpolate", ["linear"], ["zoom"], 8, w(0.5, 2.8), 11, w(0.9, 4.5), 14, w(1.6, 8)];
 }
 const TRAFFIC_LEGEND = [["#4F6D8A", "5,000 – 25,000", 1.5], ["#6F92B5", "25,000 – 75,000", 3], ["#86A9CC", "75,000 – 150,000", 4.5], ["#9DBEDF", "150,000+", 6]];
+const POP_RAMP = ["#1E2A38", "#26405A", "#2F5A80", "#3D76A3", "#5B95C2"];
 const WARM = ["step", ["coalesce", ["get", "public_per_acre"], 0], "#3d1f00", 1, "#7c3a00", 3, "#c2570c", 10, "#f08c1a", 30, "#fbbf24", 100, "#fff3c4"];
 const OFFICE_COLOR = ["step", ["coalesce", ["get", "office_per_acre"], 0], "#2e1065", 1, "#4c1d95", 5, "#7c3aed", 15, "#c4b5fd"];
 const INDUSTRIAL_COLOR = ["step", ["coalesce", ["get", "industrial_per_acre"], 0], "#3f3f46", 1, "#52525b", 5, "#a1a1aa", 15, "#e4e4e7"];
@@ -332,7 +336,7 @@ function addOverlays() {
       source: "population",
       filter: ["!=", ["get", "population_status"], "unknown"],
       paint: {
-        "fill-color": ["step", ["coalesce", ["get", "density"], 0], "#1b2430", 800, "#222f3d", 2000, "#2a3a4b", 5000, "#33475a", 10000, "#3d5468"],
+        "fill-color": ["step", ["coalesce", ["get", "density"], 0], POP_RAMP[0], 800, POP_RAMP[1], 2000, POP_RAMP[2], 5000, POP_RAMP[3], 10000, POP_RAMP[4]],
         "fill-opacity": 0.34,
         "fill-antialias": false,
       },
@@ -408,7 +412,7 @@ function addOverlays() {
       maxzoom: 12,
       layout: {
         "text-field": ["format", ["get", "name"], { "font-scale": 1 }, "\n", {},
-          ["concat", "~", ["number-format", ["/", ["coalesce", ["get", "jobs"], 0], 1000], { "max-fraction-digits": 0 }], "k jobs (est.)"], { "font-scale": 0.78 }],
+          ["concat", "~", ["to-string", ["round", ["/", ["coalesce", ["get", "jobs"], 0], 1000]]], "k jobs (est.)"], { "font-scale": 0.78 }],
         "text-size": ["interpolate", ["linear"], ["zoom"], 8, 12, 11, 15],
         "text-font": ["Noto Sans Regular"],
         "text-variable-anchor": ["center", "bottom", "top", "left", "right"],
@@ -777,6 +781,7 @@ map.on("style.load", () => {
   addOverlays();
   applyStyleLook();
   applyVisibility();
+  applyEmphasis();
   renderLegend();
   poll();
   if (!state.boundMapClick) {
@@ -843,11 +848,41 @@ function applyVisibility() {
   }
 }
 
+/* Fade context layers to 20% and narrow traffic to freeways on Overview. Also decides whether the time slider applies. */
+function applyEmphasis() {
+  if (!state.dim) state.dim = new Set();
+  const k = (id) => (state.dim.has(id) ? 0.2 : 1);
+  const paint = (id, prop, value) => { if (map.getLayer(id)) { try { map.setPaintProperty(id, prop, value); } catch (err) { /* layer not ready */ } } };
+  paint("activity", "fill-opacity", activityOpacity("public_per_acre", k("activity")));
+  paint("activity-3d", "fill-extrusion-opacity", 0.92 * k("activity"));
+  const cf = (a) => ["interpolate", ["linear"], ["zoom"], 10.6, a, 11.8, 0];
+  paint("centers", "circle-opacity", cf(k("activity")));
+  paint("centers", "circle-stroke-opacity", cf(0.9 * k("activity")));
+  paint("centers-label", "text-opacity", cf(k("activity")));
+  paint("office", "fill-opacity", activityOpacity("office_per_acre", 0.8 * k("office")));
+  paint("industrial", "fill-opacity", activityOpacity("industrial_per_acre", 0.8 * k("industrial")));
+  paint("transport", "fill-opacity", activityOpacity("transport_per_acre", k("transport")));
+  paint("roads", "line-opacity", 0.85 * k("roads"));
+  paint("routes", "line-opacity", k("routes"));
+  paint("routes-glow", "line-opacity", 0.18 * k("routes"));
+  paint("schedule", "circle-opacity", 0.75 * k("schedule"));
+  paint("flows", "line-opacity", 0.55 * k("flows"));
+  paint("venues", "circle-opacity", k("venues"));
+  paint("venues", "circle-stroke-opacity", k("venues"));
+  if (map.getLayer("roads")) map.setFilter("roads", state.mode === "all" ? ["==", ["get", "h"], "p"] : null);
+  const timed = TIME_MODES.has(state.mode) || (layerOn("schedule") && !state.dim.has("schedule"));
+  document.body.classList.toggle("has-time", timed);
+  if (!timed) document.body.classList.remove("m-time-open");
+  renderLegend();
+}
+
 function applyMode(mode, shouldFly = true) {
   state.mode = mode;
   document.querySelectorAll("#modes button").forEach((button) => button.classList.toggle("on", button.dataset.mode === mode));
   const allow = new Set(MODES[mode]);
+  state.dim = new Set((MODE_SPEC[mode] || {}).context || []);
   for (const [id] of TOGGLES) setLayer(id, mode === "sources" ? false : allow.has(id));
+  applyEmphasis();
   const preset = { airport: "airport", transit: "midtown", movement: "metro", all: "metro", traffic: "metro" }[mode] || "downtown";
   if (shouldFly && mode !== "sources") fly(preset);
   renderLegend();
@@ -1087,7 +1122,7 @@ function paintStatus() {
   const chip = document.getElementById("status-chip");
   if (!chip) return;
   const vintages = state.vintages || {};
-  const live = state.liveOffline ? "offline" : "on";
+  const live = state.liveOffline ? "coming soon" : "on";
   chip.textContent = `Live feeds: ${live} · Data: ${vintages.lodes || "LODES"} · ${vintages.acs || "ACS 2019–2023 5-yr"} · ${vintages.aadt || "GDOT AADT"}`;
   const note = document.getElementById("vintage-note");
   if (note && vintages.acs_note) note.textContent = `${vintages.acs_note} ${vintages.roads_note || ""}`.trim();
@@ -1556,6 +1591,9 @@ const ROADS_META = "GDOT annual average daily traffic, 2023. Copied from the nea
 /* Heavy layers ship compact numbers only. The card text is rebuilt here from those numbers with the same wording. */
 function hydrateProps(p) {
   if (!p || p.title) return p;
+  if (p.g != null && p.aadt != null) {
+    return { title: Number(p.aadt).toLocaleString("en-US") + " vehicles per day, interpolated", detail: p.name + ". No count station on this stretch. Volume carried along the same route from a matched segment up to " + p.g + " m away.", meta: "GDOT annual average daily traffic, 2023, on Census TIGER 2024 primary and secondary roads. Gap fill is an estimate. Not a count taken here, and not congestion or a live speed." };
+  }
   if (p.snap_m != null && p.aadt != null) {
     return { title: Number(p.aadt).toLocaleString("en-US") + " vehicles per day, interpolated", detail: p.name + ". Nearest count station within " + p.snap_m + " m.", meta: ROADS_META };
   }
@@ -1648,49 +1686,40 @@ function renderLegend() {
   const root = document.getElementById("legend");
   if (!root) return;
   const vintages = state.vintages || {};
+  const dim = state.dim || new Set();
   root.replaceChildren();
-  if (layerOn("activity")) {
-    root.append(legendBlock(
-      "Public-facing jobs per acre",
-      "Retail, arts, and food. Under 1 per acre is not drawn. Estimate.",
-      [["#7c3a00", "1 – 3"], ["#c2570c", "3 – 10"], ["#f08c1a", "10 – 30"], ["#fbbf24", "30 – 100"], ["#fff3c4", "100+"]],
-      vintages.lodes || "LODES WAC 2024",
-    ));
-  }
-  if (layerOn("office")) {
-    root.append(legendBlock("Office jobs per acre", "Secondary. Annual typical weekday, estimate.", [["#2e1065", "< 1"], ["#4c1d95", "1 – 5"], ["#7c3aed", "5 – 15"], ["#c4b5fd", "15+"]], vintages.lodes || "LODES WAC 2024"));
-  }
-  if (layerOn("industrial")) {
-    root.append(legendBlock("Industrial jobs per acre", "Secondary. Annual typical weekday, estimate.", [["#3f3f46", "< 1"], ["#52525b", "1 – 5"], ["#a1a1aa", "5 – 15"], ["#e4e4e7", "15+"]], vintages.lodes || "LODES WAC 2024"));
-  }
-  if (layerOn("transport")) {
-    root.append(legendBlock("Transport jobs per acre", "Warehousing and transport. Estimate. Not a passenger count.", [["#155e75", "< 1"], ["#0e7490", "1 – 5"], ["#22d3ee", "5 – 20"], ["#ecfeff", "20+"]], vintages.lodes || "LODES WAC 2024"));
-  }
-  if (layerOn("population")) {
-    root.append(legendBlock(
-      "Residents per square mile",
-      "Quiet background. Five-year census, not a crowd.",
-      [["#1b2430", "< 800"], ["#222f3d", "800 – 2,000"], ["#2a3a4b", "2,000 – 5,000"], ["#33475a", "5,000 – 10,000"], ["#3d5468", "10,000+"]],
-      vintages.acs || "ACS 2019–2023 5-yr",
-    ));
-  }
-  if (layerOn("roads")) {
-    root.append(legendBlock(
-      "Vehicles per day",
-      "Annual average, interpolated from count stations. Width is volume. Under 5,000 not drawn. Not congestion or speed.",
-      TRAFFIC_LEGEND,
-      `${vintages.aadt || "GDOT AADT 2023"} on TIGER 2024 roads`,
-    ));
-  }
-  if (layerOn("flows")) {
-    root.append(legendBlock("Commuter flows", "Annual typical weekday, estimate.", [["#67e8f9", "Width is commuters"]], vintages.lodes || "LODES 2024"));
-  }
-  if (layerOn("schedule")) {
-    root.append(legendBlock("Weekday scheduled stops", "Published GTFS. Not boardings.", [["#67e8f9", "Larger dot, more stop-events"]], vintages.gtfs || "MARTA weekday GTFS"));
-  }
-  if (layerOn("venues")) {
-    root.append(legendBlock("Venues", "Ring size is published seating. Unknown capacity stays a small ring.", [["#fbbf24", "Published capacity"]], "Cited on each place"));
-  }
+  const lodes = vintages.lodes || "LODES WAC 2024";
+  const blocks = {
+    activity: () => legendBlock("Public-facing jobs per acre",
+      "Retail, arts, and food work sites. Zoomed out: only 10+ per acre, with rings for activity centers (all jobs within about 2 km). Annual typical weekday, estimate. Not current presence.",
+      [["#7c3a00", "1 – 3"], ["#c2570c", "3 – 10"], ["#f08c1a", "10 – 30"], ["#fbbf24", "30 – 100"], ["#fff3c4", "100+"], ["rgba(251,191,36,0.25)", "Activity center ring (metro zoom)"]], lodes),
+    office: () => legendBlock("Office jobs per acre", "Annual typical weekday, estimate.", [["#4c1d95", "1 – 5"], ["#7c3aed", "5 – 15"], ["#c4b5fd", "15+"]], lodes),
+    industrial: () => legendBlock("Industrial jobs per acre", "Annual typical weekday, estimate.", [["#52525b", "1 – 5"], ["#a1a1aa", "5 – 15"], ["#e4e4e7", "15+"]], lodes),
+    transport: () => legendBlock("Transport jobs per acre", "Warehousing and transport work sites. Estimate. Not a passenger count.", [["#0e7490", "1 – 5"], ["#22d3ee", "5 – 20"], ["#ecfeff", "20+"], ["rgba(103,232,249,0.4)", "Airport hub ring: published monthly passengers"]], lodes),
+    population: () => legendBlock("Residents per square mile", "Five-year census, not a crowd.",
+      [[POP_RAMP[0], "< 800"], [POP_RAMP[1], "800 – 2,000"], [POP_RAMP[2], "2,000 – 5,000"], [POP_RAMP[3], "5,000 – 10,000"], [POP_RAMP[4], "10,000+"]], vintages.acs || "ACS 2019–2023 5-yr"),
+    roads: () => legendBlock(state.mode === "all" ? "Freeway vehicles per day" : "Vehicles per day",
+      "Annual average, interpolated from count stations. Width is volume. Under 5,000 not drawn. Not congestion or speed." + (state.mode === "all" ? " Overview shows freeways only; Traffic shows arterials too." : ""),
+      TRAFFIC_LEGEND, (vintages.aadt || "GDOT AADT 2023") + " on TIGER 2024 roads"),
+    stations: () => legendBlock("Count stations", "Light blue dots: GDOT count stations with no matched road line. Annual count, not live.", [["#9DBEDF", "Count station"]], vintages.aadt || "GDOT AADT 2023"),
+    routes: () => legendBlock("MARTA rail", "Published line shapes.", [["#CE242B", "Red"], ["#D4A723", "Gold"], ["#0075B2", "Blue"], ["#009D4B", "Green"]], "MARTA GTFS"),
+    flows: () => legendBlock("Commuter flows", "Home-to-work pairs, annual typical weekday, estimate. Width is commuters.", [["#67e8f9", "Flow", 2]], vintages.lodes || "LODES 2024"),
+    schedule: () => legendBlock("Weekday scheduled stops", "Cyan dots sized by scheduled stop-events in the hour on the slider. Published GTFS, not boardings.", [["#67e8f9", "Larger dot, more stop-events"]], vintages.gtfs || "MARTA weekday GTFS"),
+    venues: () => legendBlock("Venues", "Yellow rings sized by published seating. Unknown capacity stays a small ring. Not attendance.", [["#fbbf24", "Published capacity"]], "Cited on each place"),
+    radar: () => legendBlock("Weather", "Radar, stream gauges and road weather appear when the live feed is connected. Live feeds: coming soon.", [[null, "Not connected"]], "RainViewer, USGS, GDOT"),
+  };
+  const mode = MODE_SPEC[state.mode] || MODE_SPEC.all;
+  const shown = Object.keys(blocks).filter((id) => layerOn(id) && !dim.has(id) && !(id === "radar" && state.mode !== "weather"));
+  if (state.mode === "weather" && !shown.includes("radar")) shown.push("radar");
+  shown.sort((x, y) => (y === mode.primary) - (x === mode.primary));
+  shown.forEach((id, i) => {
+    const block = blocks[id]();
+    if (i > 0) block.classList.add("compact");
+    root.append(block);
+  });
+  const faded = mode.context.filter((id) => layerOn(id));
+  if (faded.length) root.append(legendBlock("Faded for context", faded.map((id) => ((TOGGLES.find((t) => t[0] === id) || [])[1] || id)).join("; ") + ". Shown at 20% so this tab's layer leads.", [], ""));
+  if (state.mode === "all") root.append(legendBlock("Airport", "Cyan ring at Hartsfield-Jackson from zoom 11: published monthly passengers. No individual flights.", [["rgba(103,232,249,0.4)", "Airport hub"]], "ATL monthly traffic report"));
   root.append(legendBlock("Missing", "Null is not zero. The dark mask is outside coverage.", [[null, "No data"]], "Hatch"));
 }
 
@@ -1704,7 +1733,11 @@ function buildToggles() {
     input.type = "checkbox";
     input.checked = on;
     input.dataset.layer = id;
-    input.addEventListener("change", () => setLayer(id, input.checked));
+    input.addEventListener("change", () => {
+      if (state.dim) state.dim.delete(id);
+      setLayer(id, input.checked);
+      applyEmphasis();
+    });
     const badge = document.createElement("span");
     badge.className = "badge";
     badge.dataset.for = id;

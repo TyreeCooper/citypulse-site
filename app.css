@@ -50,6 +50,7 @@ button { cursor: pointer; }
 }
 #status-chip {
   margin: 0; max-width: 460px; color: var(--muted); font-size: 12px; line-height: 1.35;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto;
 }
 #sources-btn, #dash-btn {
   border: 1px solid var(--line); background: transparent; border-radius: 999px;
@@ -189,6 +190,11 @@ footer h2 { margin-top: 0; }
   #card { left: 8px; right: 8px; width: auto; bottom: 64px; max-height: 46vh; overflow: auto; }
   .when { bottom: 64px; width: min(220px, 46vw); }
 }
+
+/* Time slider only where a layer changes with the hour. */
+body:not(.has-time) #when, body:not(.has-time) #m-time-btn { display: none !important; }
+.legend-block.compact { padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.06); }
+.legend-block.compact em { font-size: 11px; }
 
 /* Phone-only controls stay out of the desktop layout. */
 #m-fab, #m-search-btn, #dock-head { display: none; }
