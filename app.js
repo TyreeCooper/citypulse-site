@@ -133,7 +133,93 @@ function ensureHatch() {
   map.addImage("nodata-hatch", ctx.getImageData(0, 0, 16, 16), { pixelRatio: 2 });
 }
 
+
+/* City-first base. Restyles the OpenFreeMap dark vector tiles so Atlanta reads on its own,
+   with every data layer off. Palette from the design review; all data is OpenStreetMap via OpenFreeMap. */
+const CITY = {
+  bg: "#111820", residential: "#1B242E", commercial: "#28313B", industrial: "#252B35",
+  building: "#414C59", local: "#36424F", collector: "#56636F", arterial: "#697685", interstate: "#8995A3",
+  park: "#1B342D", wood: "#16241F", water: "#122F42",
+};
+const CITY_HIDE = ["water", "landuse_residential", "landcover_wood", "landuse_park", "waterway", "building",
+  "highway_path", "highway_minor", "highway_major_casing", "highway_major_inner", "highway_major_subtle",
+  "highway_motorway_casing", "highway_motorway_inner", "highway_motorway_subtle", "road_area_pier", "road_pier"];
+const CITY_ROADS = ["city-road-local", "city-road-collector", "city-road-arterial", "city-road-interstate", "city-buildings"];
+function isCityStyle() { return /\/styles\/dark$/.test(state.loadedUrl || ""); }
+function lineOnly() { return ["match", ["geometry-type"], ["LineString", "MultiLineString"], true, false]; }
+function cityBase() {
+  if (!isCityStyle() || map.getLayer("city-landuse")) return;
+  const layers = map.getStyle().layers || [];
+  state.baseSymbols = layers.filter((l) => l.type === "symbol" && l.source === "openmaptiles").map((l) => l.id);
+  for (const id of CITY_HIDE) if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", "none");
+  if (map.getLayer("background")) map.setPaintProperty("background", "background-color", CITY.bg);
+  const firstAfterBg = (layers.find((l) => l.type !== "background") || {}).id;
+  const add = (spec) => { try { map.addLayer(spec, firstAfterBg); } catch (err) { /* style without this source layer */ } };
+  add({ id: "city-landuse", type: "fill", source: "openmaptiles", "source-layer": "landuse",
+    filter: ["match", ["get", "class"], ["residential", "neighbourhood", "suburb", "commercial", "retail", "industrial", "railway", "garages"], true, false],
+    paint: { "fill-antialias": false, "fill-color": ["match", ["get", "class"],
+      ["commercial", "retail"], CITY.commercial, ["industrial", "railway", "garages"], CITY.industrial, CITY.residential] } });
+  add({ id: "city-wood", type: "fill", source: "openmaptiles", "source-layer": "landcover", minzoom: 9,
+    filter: ["match", ["get", "class"], ["wood", "grass"], true, false],
+    paint: { "fill-color": CITY.wood, "fill-opacity": 0.55, "fill-antialias": false } });
+  add({ id: "city-park", type: "fill", source: "openmaptiles", "source-layer": "park",
+    paint: { "fill-color": CITY.park, "fill-opacity": 0.9, "fill-antialias": false } });
+  add({ id: "city-park-landuse", type: "fill", source: "openmaptiles", "source-layer": "landuse",
+    filter: ["match", ["get", "class"], ["park", "cemetery", "pitch", "playground", "golf_course"], true, false],
+    paint: { "fill-color": CITY.park, "fill-opacity": 0.85, "fill-antialias": false } });
+  add({ id: "city-water", type: "fill", source: "openmaptiles", "source-layer": "water",
+    filter: ["!=", ["get", "brunnel"], "tunnel"], paint: { "fill-color": CITY.water, "fill-antialias": true } });
+  add({ id: "city-waterway", type: "line", source: "openmaptiles", "source-layer": "waterway", minzoom: 10,
+    paint: { "line-color": CITY.water, "line-width": ["interpolate", ["linear"], ["zoom"], 10, 0.6, 15, 2.2] } });
+  const road = (id, classes, color, minzoom, widths, opacity) => add({
+    id, type: "line", source: "openmaptiles", "source-layer": "transportation", minzoom,
+    filter: ["all", lineOnly(), ["match", ["get", "class"], classes, true, false]],
+    layout: { "line-cap": "round", "line-join": "round" },
+    paint: { "line-color": color, "line-opacity": opacity, "line-width": ["interpolate", ["exponential", 1.4], ["zoom"]].concat(widths) } });
+  road("city-road-local", ["minor", "service"], "#3E4A58", 11.5, [12, 0.35, 13, 0.6, 14, 1, 17, 4], ["interpolate", ["linear"], ["zoom"], 11.5, 0.3, 13, 0.75, 14, 0.9]);
+  road("city-road-collector", ["secondary", "tertiary"], CITY.collector, 9.5, [10, 0.4, 13, 1.1, 17, 6], 0.95);
+  road("city-road-arterial", ["primary", "trunk"], CITY.arterial, 7, [8, 0.5, 11, 1.1, 14, 2.4, 17, 9], 0.95);
+  road("city-road-interstate", ["motorway"], CITY.interstate, 5, [6, 0.6, 9, 1.3, 12, 2.4, 14, 3.6, 17, 12], 1);
+  add({ id: "city-buildings", type: "fill", source: "openmaptiles", "source-layer": "building", minzoom: 13.5,
+    paint: { "fill-color": CITY.building, "fill-opacity": ["interpolate", ["linear"], ["zoom"], 13.5, 0, 15, 0.85], "fill-antialias": true } });
+  if (map.getLayer("aeroway-area")) { try { map.setPaintProperty("aeroway-area", "fill-color", "#252B35"); } catch (err) { /* data-driven */ } }
+  for (const id of ["aeroway-runway", "aeroway-taxiway"]) if (map.getLayer(id)) { try { map.setPaintProperty(id, "line-color", "#4B5765"); } catch (err) { /* data-driven */ } }
+  styleCityLabels();
+}
+function setText(id, paint, layout) {
+  if (!map.getLayer(id)) return;
+  for (const [k, v] of Object.entries(paint || {})) { try { map.setPaintProperty(id, k, v); } catch (err) { /* keep basemap value */ } }
+  for (const [k, v] of Object.entries(layout || {})) { try { map.setLayoutProperty(id, k, v); } catch (err) { /* keep basemap value */ } }
+}
+function styleCityLabels() {
+  const halo = { "text-halo-color": CITY.bg, "text-halo-width": 1.4, "text-halo-blur": 0.4 };
+  setText("highway_name_other", Object.assign({ "text-color": "#9AA6B2" }, halo), { "text-size": ["interpolate", ["linear"], ["zoom"], 13, 10, 17, 13] });
+  setText("highway_name_motorway", Object.assign({ "text-color": "#B8C2CC" }, halo));
+  setText("water_name", Object.assign({ "text-color": "#5F87A3" }, halo));
+  setText("place_suburb", Object.assign({ "text-color": "#DCE3EA" }, { "text-halo-color": CITY.bg, "text-halo-width": 1.8 }),
+    { "text-size": ["interpolate", ["linear"], ["zoom"], 11, 11, 13, 14, 15, 16] });
+  setText("place_other", Object.assign({ "text-color": "#7D8894" }, halo), {});
+  setText("place_village", Object.assign({ "text-color": "#7D8894" }, halo), { "text-size": ["interpolate", ["linear"], ["zoom"], 10, 10, 14, 12] });
+  setText("place_town", Object.assign({ "text-color": "#93A0AD" }, halo), { "text-size": ["interpolate", ["linear"], ["zoom"], 8, 10, 12, 13] });
+  setText("place_city", Object.assign({ "text-color": "#E6EDF3" }, halo));
+  setText("place_city_large", Object.assign({ "text-color": "#F1F5F9" }, halo));
+  if (map.getLayer("place_other")) map.setLayerZoomRange("place_other", 13, 24);
+  if (map.getLayer("place_village")) map.setLayerZoomRange("place_village", 11, 24);
+  if (map.getLayer("place_suburb")) map.setLayerZoomRange("place_suburb", 11, 24);
+}
+/* After overlays exist: streets and buildings sit above the activity fills so the grid reads through them,
+   basemap labels sit above all area and line data, and our own markers stay on top. */
+function orderCityLayers() {
+  if (!isCityStyle() || !map.getLayer("city-landuse")) return;
+  const before = map.getLayer("flows") ? "flows" : undefined;
+  for (const id of CITY_ROADS) if (map.getLayer(id)) map.moveLayer(id, before);
+  for (const id of ["mask", "mask-line"]) if (map.getLayer(id)) map.moveLayer(id, before);
+  const top = map.getLayer("schedule") ? "schedule" : undefined;
+  for (const id of state.baseSymbols || []) if (map.getLayer(id)) map.moveLayer(id, top);
+}
+
 function tuneBasemap() {
+  if (isCityStyle()) { cityBase(); return; }
   const skip = new Set(["satellite", "mask", "mask-line", "population", "population-nodata", "activity", "activity-3d", "office", "industrial", "transport", "landuse", "landuse-line", "parks", "roads", "flows", "routes", "routes-glow"]);
   for (const layer of map.getStyle().layers || []) {
     if (skip.has(layer.id)) continue;
@@ -199,17 +285,17 @@ function addOverlays() {
       minzoom: 14,
       layout: { visibility: "none" },
       paint: {
-        "fill-extrusion-color": "#1c2430",
+        "fill-extrusion-color": CITY.building,
         "fill-extrusion-height": ["coalesce", ["get", "render_height"], 8],
         "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0],
-        "fill-extrusion-opacity": 0.35,
+        "fill-extrusion-opacity": 0.85,
       },
     });
   }
   if (!map.getSource("mask")) {
     map.addSource("mask", { type: "geojson", data: empty() });
-    map.addLayer({ id: "mask", type: "fill", source: "mask", paint: { "fill-color": "#05070a", "fill-opacity": 0.72 } });
-    map.addLayer({ id: "mask-line", type: "line", source: "mask", paint: { "line-color": "#6e7681", "line-width": 1 } });
+    map.addLayer({ id: "mask", type: "fill", source: "mask", paint: { "fill-color": "#05070a", "fill-opacity": 0.6 } });
+    map.addLayer({ id: "mask-line", type: "line", source: "mask", paint: { "line-color": "#3A4450", "line-width": 0.8, "line-opacity": 0.7 } });
   }
   if (!map.getSource("parks")) {
     map.addSource("parks", { type: "geojson", data: empty(), attribution: "OpenStreetMap" });
@@ -508,7 +594,8 @@ function addOverlays() {
       minzoom: 8,
       layout: {
         "text-field": ["get", "name"],
-        "text-size": ["interpolate", ["linear"], ["zoom"], 8, 13, 12, 16],
+        "text-size": ["interpolate", ["linear"], ["zoom"], 8, 13, 12, 17, 14, 19],
+        "text-letter-spacing": 0.04,
         "text-font": ["Noto Sans Regular"],
         "text-allow-overlap": false,
         "text-padding": 6,
@@ -551,8 +638,17 @@ function addOverlays() {
   }
 }
 
+function applyStyleLookCity(spec) {
+  const fullSat = spec.satellite === "full";
+  for (const id of CITY_ROADS.concat(["city-landuse", "city-wood", "city-park", "city-park-landuse", "city-water", "city-waterway"])) {
+    if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", fullSat ? "none" : "visible");
+  }
+}
+
 function applyStyleLook() {
   const spec = STYLES[state.styleId];
+  orderCityLayers();
+  applyStyleLookCity(spec);
   const note = document.getElementById("imagery-note");
   if (note) note.hidden = !spec.satellite;
   if (map.getLayer("satellite")) {
@@ -597,6 +693,7 @@ function syncDimension() {
   if (map.getLayer("activity-3d")) map.setLayoutProperty("activity-3d", "visibility", show3d ? "visible" : "none");
   if (map.getLayer("activity") && layerOn("activity")) map.setLayoutProperty("activity", "visibility", show3d ? "none" : "visible");
   if (map.getLayer("buildings-3d")) map.setLayoutProperty("buildings-3d", "visibility", state.threeD && map.getZoom() >= 14 ? "visible" : "none");
+  if (map.getLayer("city-buildings")) map.setLayoutProperty("city-buildings", "visibility", state.threeD && map.getZoom() >= 14 ? "none" : "visible");
 }
 
 function useStyle(id) {
