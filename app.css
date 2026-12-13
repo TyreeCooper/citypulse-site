@@ -189,3 +189,81 @@ footer h2 { margin-top: 0; }
   #card { left: 8px; right: 8px; width: auto; bottom: 64px; max-height: 46vh; overflow: auto; }
   .when { bottom: 64px; width: min(220px, 46vw); }
 }
+
+/* Phone-only controls stay out of the desktop layout. */
+#m-fab, #m-search-btn, #dock-head { display: none; }
+
+@media (max-width: 640px) {
+  /* Header: one compact line. The long status string is cut with an ellipsis. */
+  .topbar { top: 6px; left: 6px; right: 6px; height: 46px; flex-wrap: nowrap; gap: 6px; padding: 0 6px; }
+  .logo { flex: none; gap: 6px; }
+  .logo strong { font-size: 13px; }
+  .mark { width: 24px; height: 24px; }
+  #status-chip { flex: 1 1 0; min-width: 0; max-width: none; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #sources-btn { flex: none; padding: 6px 10px; font-size: 12px; }
+  #m-search-btn {
+    display: block; flex: none; width: 34px; height: 34px; border-radius: 999px; padding: 0;
+    border: 1px solid var(--line); background: transparent; color: var(--ink); font-size: 18px; line-height: 1;
+  }
+  /* Search: an icon that drops a full-width field under the header. */
+  #search { display: none; position: absolute; top: 52px; left: 0; right: 0; flex: none; }
+  body.m-search-open #search { display: block; }
+  #q { background: rgba(6, 10, 18, 0.96); padding: 10px 14px; font-size: 16px; }
+  #results { top: 46px; }
+
+  /* Tabs: one horizontally scrolling row. */
+  #modes {
+    top: 58px; left: 6px; right: 6px; transform: none; max-width: none;
+    flex-wrap: nowrap; gap: 2px; overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; scrollbar-width: none;
+  }
+  #modes::-webkit-scrollbar { display: none; }
+  #modes button { flex: none; white-space: nowrap; padding: 8px 12px; }
+
+  /* Panels opened on purpose stay inside the screen. */
+  #layers { top: 104px; left: 6px; width: calc(100vw - 68px); max-height: 50vh; }
+  #source-drawer, #intel { top: 104px; right: 60px; left: 6px; width: auto; max-height: 50vh; bottom: auto; }
+  #card { left: 6px; right: 60px; width: auto; bottom: 64px; max-height: 40vh; }
+
+  /* Legend and time: hidden until asked for, then a bottom sheet / slim bar. */
+  #dock {
+    display: none; position: fixed; left: 0; right: 0; bottom: 0; width: auto; gap: 0; z-index: 7;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  body.m-legend-open #dock, body.m-time-open #dock {
+    display: flex; background: var(--bg); border-top: 1px solid var(--line); border-radius: 16px 16px 0 0;
+    box-shadow: 0 -12px 32px rgba(0, 0, 0, 0.4); max-height: 50vh;
+  }
+  #dock-head { display: flex; align-items: center; justify-content: space-between; padding: 6px 8px 0 14px; flex: none; }
+  #dock-head strong { font-size: 13px; }
+  #dock-close { width: 36px; height: 36px; border: 0; background: transparent; color: var(--muted); font-size: 24px; line-height: 1; }
+  #legend, .when { display: none; }
+  body.m-legend-open #legend {
+    display: block; width: auto; max-height: none; flex: 1 1 auto; min-height: 0; overflow-y: auto;
+    border: 0; box-shadow: none; background: transparent; border-radius: 0; padding: 4px 14px 12px;
+    -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+  }
+  body.m-time-open .when { display: grid; border: 0; box-shadow: none; background: transparent; border-radius: 0; padding: 0 14px 10px; }
+  body.m-time-open .when small, body.m-time-open .when .ticks { display: none; }
+  .imagery { bottom: 64px; max-width: calc(100vw - 80px); }
+
+  /* Floating buttons for the two hidden panels. */
+  #m-fab { display: flex; position: absolute; z-index: 5; left: 8px; bottom: calc(14px + env(safe-area-inset-bottom)); gap: 6px; }
+  body.m-legend-open #m-fab, body.m-time-open #m-fab { display: none; }
+  #m-fab button {
+    height: 38px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line);
+    background: rgba(11, 17, 26, 0.94); color: var(--ink); font-size: 13px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  }
+  body.m-time-open .maplibregl-ctrl-bottom-right, body.m-time-open .maplibregl-ctrl-bottom-left { bottom: 96px; }
+
+  /* Right rail: fits short phones by scrolling inside itself. */
+  #float {
+    right: 6px; bottom: calc(14px + env(safe-area-inset-bottom)); padding: 3px; gap: 2px;
+    max-height: calc(100dvh - 118px); overflow-y: auto; scrollbar-width: none;
+  }
+  #float::-webkit-scrollbar { display: none; }
+  #float > button { width: 38px; height: 38px; flex: none; }
+  .maplibregl-ctrl-bottom-right { right: 54px; bottom: 6px; }
+  body.dashboard #float { bottom: 14px; }
+  body.dashboard #dock { bottom: 0; }
+  #dashboard { left: 6px; right: 6px; bottom: 60px; }
+}

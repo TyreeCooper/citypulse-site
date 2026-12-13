@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>CityPulse ATL</title>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
   <link rel="stylesheet" href="app.css" />
@@ -20,6 +20,7 @@
       <input id="q" type="search" placeholder="Search locations, venues, events, or address" autocomplete="off" aria-label="Search Atlanta" />
       <ul id="results" hidden></ul>
     </form>
+    <button type="button" id="m-search-btn" aria-label="Search" title="Search">&#9906;</button>
     <button type="button" id="sources-btn" title="Sources and vintages" aria-label="Sources and vintages">Sources</button>
   </header>
 
@@ -72,6 +73,7 @@
   </aside>
 
   <div id="dock">
+    <div id="dock-head"><strong id="dock-title">Legend</strong><button type="button" id="dock-close" aria-label="Close">&times;</button></div>
     <div id="legend" class="glass" aria-live="polite"></div>
     <label id="when" class="glass when">
       <span id="when-label">Weekday 12:00 PM</span>
@@ -79,6 +81,11 @@
       <span class="ticks" aria-hidden="true"><i>6a</i><i>12p</i><i>6p</i></span>
       <small>Weekday GTFS scheduled stop-events. Not boardings. LODES does not move with this slider.</small>
     </label>
+  </div>
+
+  <div id="m-fab">
+    <button type="button" id="m-legend-btn" aria-label="Open legend">Legend</button>
+    <button type="button" id="m-time-btn" aria-label="Open time slider">&#9719; Time</button>
   </div>
 
   <div id="float" role="toolbar" aria-label="Map controls">
@@ -114,6 +121,38 @@
   <article id="card" class="glass" hidden></article>
 
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+
+  <script>
+    /* Phone layout only: the CSS shows these controls at 640px and below. Desktop never uses them. */
+    (function () {
+      var b = document.body;
+      function $(id) { return document.getElementById(id); }
+      function closeAll() { b.classList.remove("m-legend-open", "m-time-open"); }
+      function openSheet(kind) {
+        var was = b.classList.contains("m-" + kind + "-open");
+        closeAll();
+        b.classList.remove("m-search-open");
+        if (!was) { b.classList.add("m-" + kind + "-open"); $("dock-title").textContent = kind === "legend" ? "Legend" : "Weekday time"; }
+      }
+      $("m-legend-btn").addEventListener("click", function () { openSheet("legend"); });
+      $("m-time-btn").addEventListener("click", function () { openSheet("time"); });
+      $("dock-close").addEventListener("click", closeAll);
+      $("m-search-btn").addEventListener("click", function () {
+        var open = b.classList.toggle("m-search-open");
+        if (open) { closeAll(); $("q").focus(); }
+      });
+      /* Phone: start with the map credits folded behind their (i) button so they do not cover the map. */
+      if (window.matchMedia("(max-width: 640px)").matches) {
+        var tries = 0;
+        var timer = setInterval(function () {
+          var el = document.querySelector(".maplibregl-ctrl-attrib");
+          if (el && el.classList.contains("maplibregl-compact-show")) { el.classList.remove("maplibregl-compact-show"); el.removeAttribute("open"); clearInterval(timer); }
+          else if (++tries > 40) clearInterval(timer);
+        }, 250);
+      }
+      document.addEventListener("keydown", function (e) { if (e.key === "Escape") { closeAll(); b.classList.remove("m-search-open"); } });
+    })();
+  </script>
   <script src="app.js"></script>
 </body>
 </html>
