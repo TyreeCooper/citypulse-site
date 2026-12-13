@@ -636,6 +636,8 @@ map.on("style.load", () => {
   }
 });
 
+/* Heavy layers load after the first paint (map idle), or when their toggle is opened. */
+const HEAVY_LAYERS = new Set(["population", "roads", "stations", "flows", "jobs", "residents"]);
 function setLayer(id, on) {
   const input = document.querySelector(`input[data-layer="${id}"]`);
   if (input) input.checked = on;
@@ -666,10 +668,11 @@ function setLayer(id, on) {
     parks: "data/parks.geojson",
     venues: "data/venues.geojson",
   };
-  if (on && files[id]) {
+  if (on && files[id] && (!HEAVY_LAYERS.has(id) || state.heavyReady)) {
     const sourceId = files[id].includes("activity") ? "activity" : id;
-    loadStatic(sourceId, files[id]);
+    loadStatic(sourceId, files[id]).then(() => { if (id === "population") paintSchedule(); }).catch(() => {});
   }
+  if (on && id === "schedule" && state.heavyReady) loadStatic("population", "data/tracts.geojson").then(() => paintSchedule()).catch(() => {});
   renderLegend();
 }
 
@@ -935,21 +938,18 @@ function setFreshness() {
 }
 
 const loadedDocs = {};
-async function loadStatic(id, url) {
-  if (loadedDocs[id] === url || !map.getSource(id)) return;
-  let payload;
-  if (url === "data/activity.geojson") {
-    const parts = await Promise.all([
-      fetch(asset("data/activity.geojson")).then((r) => r.json()),
-      fetch(asset("data/activity2.geojson")).then((r) => r.json()),
-    ]);
-    payload = { type: "FeatureCollection", features: (parts[0].features || []).concat(parts[1].features || []) };
-  } else {
-    payload = await (await fetch(asset(url))).json();
-  }
-  if (map.getSource(id)) map.getSource(id).setData(payload);
-  if (id === "population") state.tracts = (payload.features || []).map((feature) => feature.properties);
-  loadedDocs[id] = url;
+const inflightDocs = {};
+function loadStatic(id, url) {
+  if (loadedDocs[id] === url || !map.getSource(id)) return Promise.resolve();
+  const key = id + "|" + url;
+  if (inflightDocs[key]) return inflightDocs[key];
+  inflightDocs[key] = (async () => {
+    const payload = await (await fetch(asset(url))).json();
+    if (map.getSource(id)) map.getSource(id).setData(payload);
+    if (id === "population") state.tracts = (payload.features || []).map((feature) => feature.properties);
+    loadedDocs[id] = url;
+  })().finally(() => { delete inflightDocs[key]; });
+  return inflightDocs[key];
 }
 async function loadDocument(id, layer, url) {
   if (!layer || (layer.status !== "ok" && layer.status !== "estimated")) return;
@@ -998,6 +998,27 @@ async function offlineSnapshot() {
   };
 }
 
+async function loadHeavy() {
+  if (layerOn("population") || layerOn("schedule")) await loadStatic("population", "data/tracts.geojson");
+  if (layerOn("roads")) await loadStatic("roads", "data/roads.geojson");
+  if (layerOn("stations")) await loadStatic("stations", "data/stations.geojson");
+  if (layerOn("jobs")) await loadStatic("jobs", "data/jobs.geojson");
+  if (layerOn("residents")) await loadStatic("residents", "data/residents.geojson");
+  if (layerOn("flows")) await loadStatic("flows", "data/flows.geojson");
+}
+function startHeavy() {
+  if (state.heavyReady) return;
+  state.heavyReady = true;
+  loadHeavy().then(() => { paintSchedule(); renderLegend(); }).catch(() => {});
+}
+/* First paint: basemap plus the amber activity layer. Heavier layers fill in once the map is idle. */
+function scheduleHeavy() {
+  if (state.heavyScheduled) return;
+  state.heavyScheduled = true;
+  map.once("idle", () => setTimeout(startHeavy, 300));
+  setTimeout(startHeavy, 6000);
+}
+
 async function poll() {
   let snapshot;
   try {
@@ -1023,18 +1044,16 @@ async function poll() {
   try {
     await loadStatic("mask", "data/mask.geojson");
     await loadStatic("activity", "data/activity.geojson");
-    await loadStatic("population", "data/tracts.geojson");
-    await loadStatic("roads", "data/roads.geojson");
-    await loadStatic("stations", "data/stations.geojson");
-    await loadStatic("landuse", "data/landuse.geojson");
-    await loadStatic("parks", "data/parks.geojson");
-    await loadStatic("venues", "data/venues.geojson");
-    await loadStatic("labels", "data/labels.geojson");
-    await loadStatic("shields", "data/shields.geojson");
-    await loadStatic("hubs", "data/hubs.geojson");
-    if (layerOn("jobs")) await loadStatic("jobs", "data/jobs.geojson");
-    if (layerOn("residents")) await loadStatic("residents", "data/residents.geojson");
-    if (layerOn("flows")) await loadStatic("flows", "data/flows.geojson");
+    await Promise.all([
+      loadStatic("landuse", "data/landuse.geojson"),
+      loadStatic("parks", "data/parks.geojson"),
+      loadStatic("venues", "data/venues.geojson"),
+      loadStatic("labels", "data/labels.geojson"),
+      loadStatic("shields", "data/shields.geojson"),
+      loadStatic("hubs", "data/hubs.geojson"),
+    ]);
+    scheduleHeavy();
+    if (state.heavyReady) await loadHeavy();
     paintSchedule();
     if (!state.vintages) {
       try { state.vintages = await (await fetch(asset("data/vintages.json"))).json(); } catch (err) { state.vintages = {}; }
@@ -1372,7 +1391,23 @@ function openTract(tract) {
   card.hidden = false;
 }
 
+const ROADS_META = "GDOT annual average daily traffic, 2023. Copied from the nearest count station within 350 m onto this Census TIGER 2024 primary or secondary road. Interpolated, not a count taken on this segment, and not a live speed. OpenStreetMap was not reachable.";
+/* Heavy layers ship compact numbers only. The card text is rebuilt here from those numbers with the same wording. */
+function hydrateProps(p) {
+  if (!p || p.title) return p;
+  if (p.snap_m != null && p.aadt != null) {
+    return { title: Number(p.aadt).toLocaleString("en-US") + " vehicles per day, interpolated", detail: p.name + ". Nearest count station " + p.snap_m + " m away.", meta: ROADS_META };
+  }
+  if (p.commuters != null) return { title: "Commuter flow", detail: p.commuters + " workers. Annual typical weekday, estimate.", meta: "Census LODES 2024. Not a live trip." };
+  if (p.aadt != null && p.year != null) {
+    return { title: p.aadt + " vehicles per day", detail: "Count station. No motorway, trunk, or primary segment within 350 m.", meta: "GDOT annual average daily traffic, " + p.year + ". A point count, not a live speed." };
+  }
+  if (p.geoid == null && p.jobs != null) return { title: "Jobs", detail: p.jobs + " jobs. Annual typical weekday, estimate.", meta: "Census LODES 2024. Not a live count." };
+  if (p.geoid == null && p.resident_workers != null) return { title: "Resident workers", detail: p.resident_workers + " resident workers. Annual typical weekday, estimate.", meta: "Census LODES 2024." };
+  return p;
+}
 function openCard(properties) {
+  properties = hydrateProps(properties);
   const card = document.getElementById("card");
   card.replaceChildren();
   const handle = document.createElement("span");
