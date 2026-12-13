@@ -245,6 +245,15 @@ function tuneBasemap() {
   }
 }
 
+/* Annual traffic volume: muted steel blue, distinct from cyan transit and amber activity.
+   Width follows vehicles per day and zoom. Annual counts, never congestion or speed. */
+const TRAFFIC_COLOR = ["interpolate", ["linear"], ["coalesce", ["get", "aadt"], 0], 5000, "#4F6D8A", 40000, "#6F92B5", 150000, "#9DBEDF"];
+function trafficWidth(k) {
+  const a = ["coalesce", ["get", "aadt"], 0];
+  const w = (lo, hi) => ["interpolate", ["linear"], a, 5000, lo * k, 25000, (lo + (hi - lo) * 0.25) * k, 75000, (lo + (hi - lo) * 0.6) * k, 200000, hi * k];
+  return ["interpolate", ["linear"], ["zoom"], 8, w(0.5, 2.8), 11, w(0.9, 4.5), 14, w(1.6, 8)];
+}
+const TRAFFIC_LEGEND = [["#4F6D8A", "5,000 – 25,000", 1.5], ["#6F92B5", "25,000 – 75,000", 3], ["#86A9CC", "75,000 – 150,000", 4.5], ["#9DBEDF", "150,000+", 6]];
 const WARM = ["step", ["coalesce", ["get", "public_per_acre"], 0], "#3d1f00", 1, "#7c3a00", 3, "#c2570c", 10, "#f08c1a", 30, "#fbbf24", 100, "#fff3c4"];
 const OFFICE_COLOR = ["step", ["coalesce", ["get", "office_per_acre"], 0], "#2e1065", 1, "#4c1d95", 5, "#7c3aed", 15, "#c4b5fd"];
 const INDUSTRIAL_COLOR = ["step", ["coalesce", ["get", "industrial_per_acre"], 0], "#3f3f46", 1, "#52525b", 5, "#a1a1aa", 15, "#e4e4e7"];
@@ -402,7 +411,9 @@ function addOverlays() {
           ["concat", "~", ["number-format", ["/", ["coalesce", ["get", "jobs"], 0], 1000], { "max-fraction-digits": 0 }], "k jobs (est.)"], { "font-scale": 0.78 }],
         "text-size": ["interpolate", ["linear"], ["zoom"], 8, 12, 11, 15],
         "text-font": ["Noto Sans Regular"],
-        "text-allow-overlap": true,
+        "text-variable-anchor": ["center", "bottom", "top", "left", "right"],
+        "text-radial-offset": 0.6,
+        "text-allow-overlap": false,
         "text-padding": 4,
       },
       paint: { "text-color": "#fde7b0", "text-halo-color": "#111820", "text-halo-width": 1.6, "text-opacity": fade(1) },
@@ -478,12 +489,9 @@ function addOverlays() {
       source: "roads",
       layout: { "line-cap": "round", "line-join": "round" },
       paint: {
-        "line-color": "#e6edf3",
-        "line-opacity": 0.78,
-        "line-width": ["interpolate", ["linear"], ["zoom"],
-          8, ["step", ["coalesce", ["get", "aadt"], 0], 0.5, 5000, 0.8, 25000, 1.3, 75000, 1.9, 150000, 2.6],
-          13, ["step", ["coalesce", ["get", "aadt"], 0], 1.1, 5000, 2, 25000, 3.2, 75000, 4.6, 150000, 6.4],
-        ],
+        "line-color": TRAFFIC_COLOR,
+        "line-opacity": 0.85,
+        "line-width": trafficWidth(1),
       },
     });
   }
@@ -528,7 +536,7 @@ function addOverlays() {
       source: "stations",
       paint: {
         "circle-radius": ["interpolate", ["linear"], ["zoom"], 9, 1.5, 13, 3.2],
-        "circle-color": "#f8fafc",
+        "circle-color": "#9DBEDF",
         "circle-stroke-width": 1,
         "circle-stroke-color": "#0d1117",
         "circle-opacity": ["step", ["zoom"],
@@ -1549,7 +1557,7 @@ const ROADS_META = "GDOT annual average daily traffic, 2023. Copied from the nea
 function hydrateProps(p) {
   if (!p || p.title) return p;
   if (p.snap_m != null && p.aadt != null) {
-    return { title: Number(p.aadt).toLocaleString("en-US") + " vehicles per day, interpolated", detail: p.name + ". Nearest count station " + p.snap_m + " m away.", meta: ROADS_META };
+    return { title: Number(p.aadt).toLocaleString("en-US") + " vehicles per day, interpolated", detail: p.name + ". Nearest count station within " + p.snap_m + " m.", meta: ROADS_META };
   }
   if (p.commuters != null) return { title: "Commuter flow", detail: p.commuters + " workers. Annual typical weekday, estimate.", meta: "Census LODES 2024. Not a live trip." };
   if (p.aadt != null && p.year != null) {
@@ -1613,12 +1621,17 @@ function legendBlock(title, unit, rows, source) {
   const note = document.createElement("em");
   note.textContent = unit;
   block.append(heading, note);
-  for (const [color, label] of rows) {
+  for (const entry of rows) {
+    const [color, label] = entry;
     const row = document.createElement("div");
     row.className = "legend-row";
     const swatch = document.createElement("i");
     swatch.className = "swatch";
-    if (color) swatch.style.background = color;
+    if (entry.length > 2 && entry[2]) {
+      swatch.classList.add("line");
+      swatch.style.borderTopColor = color;
+      swatch.style.borderTopWidth = entry[2] + "px";
+    } else if (color) swatch.style.background = color;
     else swatch.classList.add("hatch");
     const text = document.createElement("span");
     text.textContent = label;
@@ -1664,8 +1677,8 @@ function renderLegend() {
   if (layerOn("roads")) {
     root.append(legendBlock(
       "Vehicles per day",
-      "Interpolated from count stations. Not congestion.",
-      [["#e6edf3", "< 5,000"], ["#e6edf3", "5,000 – 25,000"], ["#e6edf3", "25,000 – 75,000"], ["#e6edf3", "75,000 – 150,000"], ["#e6edf3", "150,000+"]],
+      "Annual average, interpolated from count stations. Width is volume. Under 5,000 not drawn. Not congestion or speed.",
+      TRAFFIC_LEGEND,
       `${vintages.aadt || "GDOT AADT 2023"} on TIGER 2024 roads`,
     ));
   }
