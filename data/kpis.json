@@ -1,0 +1,47 @@
+{
+  "airport_passengers": {
+    "status": "published",
+    "live": false,
+    "month": "2026-07",
+    "passengers": 9760810,
+    "domestic": 8376798,
+    "international": 1384012,
+    "aircraft_operations": 71527,
+    "count": 9760810,
+    "note": "July 2026 ATL monthly traffic report: 9,760,810 passengers (8,376,798 domestic, 1,384,012 international) and 71,527 aircraft operations. A published month, not a live count. No individual flights.",
+    "fetched_at": "published",
+    "items": null
+  },
+  "tsa": {
+    "status": "published",
+    "live": false,
+    "date": "2026-12-10",
+    "passengers": 2482798,
+    "count": 2482798,
+    "note": "TSA national checkpoint throughput on 2026-12-10 was 2,482,798. Source: tsa.gov/travel/passenger-volumes. This is the United States, not ATL, and it is not live.",
+    "fetched_at": "published",
+    "items": null
+  },
+  "ntd": {
+    "status": "published",
+    "live": false,
+    "fetched_at": "published",
+    "month": "2026-10",
+    "count": 7439384,
+    "items": null,
+    "note": "National Transit Database unlinked passenger trips for MARTA, October 2026: 7,439,384. A published month, not today's boardings."
+  },
+  "pressure": {
+    "status": "estimated",
+    "record_kind": "estimate",
+    "note": "Baked components only. Live occupancy and live vehicles are unknown on this static host, so the hourly transit scale stays unknown.",
+    "components": {
+      "daytime_jobs": 2835899,
+      "resident_workers": 2577950,
+      "census_population": 5446541,
+      "monthly_boardings": 7439384,
+      "airport_passengers": 9760810,
+      "event_windows": null
+    }
+  }
+}
