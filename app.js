@@ -937,7 +937,16 @@ function setFreshness() {
 const loadedDocs = {};
 async function loadStatic(id, url) {
   if (loadedDocs[id] === url || !map.getSource(id)) return;
-  const payload = await (await fetch(asset(url))).json();
+  let payload;
+  if (url === "data/activity.geojson") {
+    const parts = await Promise.all([
+      fetch(asset("data/activity.geojson")).then((r) => r.json()),
+      fetch(asset("data/activity2.geojson")).then((r) => r.json()),
+    ]);
+    payload = { type: "FeatureCollection", features: (parts[0].features || []).concat(parts[1].features || []) };
+  } else {
+    payload = await (await fetch(asset(url))).json();
+  }
   if (map.getSource(id)) map.getSource(id).setData(payload);
   if (id === "population") state.tracts = (payload.features || []).map((feature) => feature.properties);
   loadedDocs[id] = url;
