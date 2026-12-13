@@ -13,34 +13,26 @@
   <header class="topbar">
     <div class="logo">
       <span class="mark" aria-hidden="true"></span>
-      <span>
-        <strong>CityPulse <em>ATL</em></strong>
-        <small>Live Atlanta intelligence</small>
-      </span>
+      <strong>CityPulse <em>ATL</em></strong>
     </div>
-    <div class="live" id="livepill"><i></i> LIVE</div>
-    <div class="clockblock">
-      <time id="clock"></time>
-      <small>Atlanta, GA</small>
-    </div>
+    <p id="status-chip">Live feeds: checking · Data: loading vintages</p>
     <form id="search" role="search">
       <input id="q" type="search" placeholder="Search locations, venues, events, or address" autocomplete="off" aria-label="Search Atlanta" />
       <ul id="results" hidden></ul>
     </form>
+    <button type="button" id="sources-btn" title="Sources and vintages" aria-label="Sources and vintages">Sources</button>
   </header>
 
   <nav id="modes" aria-label="Focus">
-    <button type="button" data-mode="all" class="on">Master</button>
+    <button type="button" data-mode="all" class="on">Overview</button>
     <button type="button" data-mode="traffic">Traffic</button>
     <button type="button" data-mode="transit">Transit</button>
     <button type="button" data-mode="events">Events</button>
     <button type="button" data-mode="weather">Weather</button>
     <button type="button" data-mode="airport">Airport</button>
     <button type="button" data-mode="movement">Movement</button>
-    <button type="button" data-mode="sources">Sources</button>
   </nav>
 
-  <p id="offline" class="imagery" hidden>Live feed offline. Vehicles, road events, and rail waits are unknown. Baked tracts, jobs, flows, and road volume are still shown.</p>
   <p id="imagery-note" class="imagery" hidden>USGS National Map orthoimagery. The service says its tile cache was refreshed June 2024. Scene dates vary across the mosaic. Not a live picture.</p>
 
   <aside id="layers" class="glass" hidden>
@@ -48,12 +40,22 @@
       <strong>Map layers</strong>
       <button type="button" id="layers-close" aria-label="Collapse layers">×</button>
     </div>
+    <div id="style-menu"></div>
     <div id="toggles"></div>
     <label class="slider">Layer opacity <input id="opacity" type="range" min="20" max="100" value="80" /></label>
   </aside>
 
+  <aside id="source-drawer" class="glass" hidden>
+    <div class="panel-head">
+      <strong>Sources</strong>
+      <button type="button" id="sources-close" aria-label="Close sources">×</button>
+    </div>
+    <p id="vintage-note" class="muted"></p>
+    <table id="sources"><tbody></tbody></table>
+  </aside>
+
   <aside id="intel" class="glass" hidden>
-    <div class="panel-head"><strong>Intelligence</strong></div>
+    <div class="panel-head"><strong>Intelligence</strong><button type="button" id="dash-btn">Board</button></div>
     <p id="summary" class="summary">Waiting for feeds.</p>
     <h2>Transit by sector</h2>
     <ul id="hotspots"></ul>
@@ -69,26 +71,24 @@
     <ul id="crime" hidden></ul>
   </aside>
 
-  <label id="when" class="glass when">
-    <span>Schedule</span>
-    <input id="when-range" type="range" min="0" max="23" value="12" step="1" aria-label="Weekday hour, Eastern time" />
-    <em id="when-label">Weekday hour</em>
-  </label>
-
-  <div id="legend" class="glass">
-    <span>People</span>
-    <i></i>
-    <small>Gold jobs and population are estimates or census totals, not a live crowd. Gray transit means occupancy was not reported. Road dots are typical annual volume, not live speed.</small>
+  <div id="dock">
+    <div id="legend" class="glass" aria-live="polite"></div>
+    <label id="when" class="glass when">
+      <span id="when-label">Weekday 12:00 PM</span>
+      <input id="when-range" type="range" min="0" max="23" value="12" step="1" aria-label="Weekday hour, Eastern time" />
+      <span class="ticks" aria-hidden="true"><i>6a</i><i>12p</i><i>6p</i></span>
+      <small>Weekday GTFS scheduled stop-events. Not boardings. LODES does not move with this slider.</small>
+    </label>
   </div>
 
-  <div id="float">
-    <button type="button" id="style-btn" title="Map style" aria-expanded="false">▣</button>
-    <div id="style-menu" hidden></div>
-    <button type="button" id="dim" aria-pressed="true" title="3D buildings and pitch">3D</button>
-    <button type="button" id="layers-btn" title="Layers">☰</button>
-    <button type="button" id="details-btn" title="Details" aria-pressed="false">i</button>
-    <button type="button" id="dash-btn" title="Dashboard" aria-pressed="false">▦</button>
-    <button type="button" id="reset" title="Reset view">⌖</button>
+  <div id="float" role="toolbar" aria-label="Map controls">
+    <button type="button" id="zoom-in" title="Zoom in" aria-label="Zoom in">+</button>
+    <button type="button" id="zoom-out" title="Zoom out" aria-label="Zoom out">−</button>
+    <button type="button" id="compass" title="Reset north" aria-label="Reset north">▲</button>
+    <button type="button" id="dim" aria-pressed="false" title="Switch between 2D and 3D" aria-label="Switch between 2D and 3D">2D</button>
+    <button type="button" id="locate" title="Reset to metro overview" aria-label="Reset to the metro overview">⌖</button>
+    <button type="button" id="layers-btn" title="Layers" aria-label="Layers">☰</button>
+    <button type="button" id="details-btn" title="Details" aria-label="Details" aria-pressed="false">i</button>
   </div>
 
   <footer id="dashboard" hidden>
@@ -103,7 +103,7 @@
     </section>
     <section class="glass wide">
       <h2>Sources</h2>
-      <table id="sources"><tbody></tbody></table>
+      <p class="muted">Open Sources in the header for the vintage of each dataset.</p>
     </section>
     <section class="glass">
       <h2>Transit by sector</h2>

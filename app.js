@@ -1,21 +1,30 @@
 const PRESETS = {
-  metro: { center: [-84.39, 33.78], zoom: 11.2, pitch: 55, bearing: -16 },
-  downtown: { center: [-84.392, 33.756], zoom: 14.4, pitch: 58, bearing: -20 },
-  midtown: { center: [-84.384, 33.782], zoom: 14.2, pitch: 56, bearing: -12 },
-  airport: { center: [-84.428, 33.641], zoom: 13.6, pitch: 50, bearing: 16 },
+  metro: { center: [-84.36, 33.78], zoom: 9.05, pitch: 0, bearing: 0 },
+  downtown: { center: [-84.392, 33.756], zoom: 13.2, pitch: 0, bearing: 0 },
+  midtown: { center: [-84.384, 33.782], zoom: 13.2, pitch: 0, bearing: 0 },
+  airport: { center: [-84.428, 33.641], zoom: 12.4, pitch: 0, bearing: 0 },
 };
 
 const TOGGLES = [
+  ["activity", "Public activity, jobs per acre", true],
+  ["office", "Office jobs per acre", false],
+  ["industrial", "Industrial jobs per acre", false],
+  ["transport", "Transport jobs per acre", false],
+  ["landuse", "Commercial land use", true],
+  ["parks", "Parks", true],
+  ["venues", "Venues", true],
   ["population", "Where people live", true],
-  ["jobs", "Jobs, typical weekday (estimate)", true],
-  ["residents", "Resident workers (estimate)", false],
+  ["roads", "Road volume, interpolated", true],
+  ["stations", "Count stations without a road line", true],
   ["flows", "Commuter flows (estimate)", false],
+  ["schedule", "Weekday scheduled stops", true],
   ["vehicles", "Transit vehicles", true],
   ["routes", "Rail lines", true],
-  ["traffic", "Typical road volume", true],
-  ["incidents", "Road events (511)", true],
-  ["crowd", "Crowd estimate", true],
-  ["events", "Events and venues", true],
+  ["jobs", "All-jobs heat (estimate)", false],
+  ["residents", "Resident workers (estimate)", false],
+  ["incidents", "Road events (511)", false],
+  ["crowd", "Crowd estimate", false],
+  ["events", "Event listings", false],
   ["stops", "Rail stations", false],
   ["cameras", "Camera locations", false],
   ["waze", "Waze via GEMA", false],
@@ -36,14 +45,13 @@ const DISABLED = [
 ];
 
 const MODES = {
-  all: ["population", "jobs", "vehicles", "routes", "traffic", "incidents", "crowd", "events"],
-  traffic: ["incidents"],
-  transit: ["vehicles", "routes"],
-  events: ["events", "crowd"],
+  all: ["activity", "landuse", "parks", "venues", "population", "roads", "stations", "schedule", "vehicles", "routes"],
+  traffic: ["roads", "stations", "incidents"],
+  transit: ["vehicles", "routes", "schedule", "stops"],
+  events: ["venues", "activity", "events"],
   weather: ["radar", "gauges", "road_weather"],
-  airport: ["airspace"],
-  movement: ["vehicles", "routes", "population", "crowd"],
-  sources: [],
+  airport: ["activity", "transport", "venues", "routes"],
+  movement: ["flows", "roads", "schedule", "vehicles", "routes"],
 };
 
 const map = new maplibregl.Map({
@@ -51,26 +59,27 @@ const map = new maplibregl.Map({
   style: "https://tiles.openfreemap.org/styles/dark",
   center: PRESETS.metro.center,
   zoom: PRESETS.metro.zoom,
-  pitch: PRESETS.metro.pitch,
-  bearing: PRESETS.metro.bearing,
-  maxPitch: 70,
+  pitch: 0,
+  bearing: 0,
+  maxPitch: 45,
+  attributionControl: false,
   dragPan: true,
   scrollZoom: true,
   dragRotate: true,
-  touchPitch: true,
-  pitchWithRotate: true,
+  touchPitch: false,
+  pitchWithRotate: false,
   touchZoomRotate: true,
   cooperativeGestures: false,
 });
-map.addControl(new maplibregl.NavigationControl({ visualizePitch: true, showCompass: true }), "bottom-right");
-map.addControl(new maplibregl.ScaleControl({ unit: "imperial" }), "bottom-right");
+map.addControl(new maplibregl.AttributionControl({ compact: true }), "bottom-right");
+map.addControl(new maplibregl.ScaleControl({ unit: "imperial" }), "bottom-left");
 
 const STYLES = {
   dark: { title: "Dark street", url: "https://tiles.openfreemap.org/styles/dark", satellite: false, pitch: 0, terrain: false },
   light: { title: "Light street", url: "https://tiles.openfreemap.org/styles/liberty", satellite: false, pitch: 0, terrain: false },
   satellite: { title: "Satellite", url: "https://tiles.openfreemap.org/styles/dark", satellite: "full", pitch: 0, terrain: false },
   hybrid: { title: "Hybrid", url: "https://tiles.openfreemap.org/styles/dark", satellite: "hybrid", pitch: 0, terrain: false },
-  city3d: { title: "3D city", url: "https://tiles.openfreemap.org/styles/dark", satellite: false, pitch: 55, terrain: false },
+  city3d: { title: "3D city", url: "https://tiles.openfreemap.org/styles/dark", satellite: false, pitch: 45, terrain: false },
   terrain: { title: "Terrain", url: "https://tiles.openfreemap.org/styles/liberty", satellite: false, pitch: 50, terrain: true },
   analytical: { title: "Analytical", url: "https://tiles.openfreemap.org/styles/fiord", satellite: false, pitch: 0, terrain: false },
   minimal: { title: "Minimal", url: "https://tiles.openfreemap.org/styles/positron", satellite: false, pitch: 0, terrain: false },
@@ -78,13 +87,14 @@ const STYLES = {
 
 const state = {
   mode: "all",
-  styleId: "city3d",
-  threeD: true,
+  styleId: "dark",
+  threeD: false,
+  vintages: null,
   snapshot: null,
   motion: new Map(),
   samples: [],
   landmarks: null,
-  loadedUrl: STYLES.city3d.url,
+  loadedUrl: STYLES.dark.url,
   viewOffsetHours: 0,
   tracts: [],
   boundMapClick: false,
@@ -104,9 +114,68 @@ function onPointer(event) {
   map.getCanvas().style.cursor = event.type === "mouseenter" ? "pointer" : "";
 }
 
+function ensureHatch() {
+  if (map.hasImage("nodata-hatch")) return;
+  const canvas = document.createElement("canvas");
+  canvas.width = 16;
+  canvas.height = 16;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#1a1d22";
+  ctx.fillRect(0, 0, 16, 16);
+  ctx.strokeStyle = "#4a4f57";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(-2, 10);
+  ctx.lineTo(10, -2);
+  ctx.moveTo(4, 18);
+  ctx.lineTo(18, 4);
+  ctx.stroke();
+  map.addImage("nodata-hatch", ctx.getImageData(0, 0, 16, 16), { pixelRatio: 2 });
+}
+
+function tuneBasemap() {
+  const skip = new Set(["satellite", "mask", "mask-line", "population", "population-nodata", "activity", "activity-3d", "office", "industrial", "transport", "landuse", "landuse-line", "parks", "roads", "flows", "routes", "routes-glow"]);
+  for (const layer of map.getStyle().layers || []) {
+    if (skip.has(layer.id)) continue;
+    const id = layer.id.toLowerCase();
+    try {
+      if (layer.type === "background") map.setPaintProperty(layer.id, "background-color", "#0d1117");
+      if (layer.type === "fill" && id.includes("water")) map.setPaintProperty(layer.id, "fill-color", "#0a1a26");
+      if (layer.type === "line" && /road|street|highway|bridge/.test(id) && !id.includes("rail")) {
+        map.setPaintProperty(layer.id, "line-color", "#1f2630");
+      }
+      if (layer.type === "symbol") {
+        map.setPaintProperty(layer.id, "text-color", "#8b949e");
+        map.setPaintProperty(layer.id, "text-halo-color", "#0d1117");
+        map.setPaintProperty(layer.id, "text-halo-width", 1);
+        if (typeof layer.layout["text-size"] === "number") {
+          map.setLayoutProperty(layer.id, "text-size", Math.min(layer.layout["text-size"], 12));
+        }
+      }
+    } catch (err) {
+      /* Some basemap paints are data-driven and reject a flat replacement. */
+    }
+  }
+}
+
+const WARM = ["step", ["coalesce", ["get", "public_per_acre"], 0], "#3d1f00", 1, "#7c3a00", 3, "#c2570c", 10, "#f08c1a", 30, "#fbbf24", 100, "#fff3c4"];
+const OFFICE_COLOR = ["step", ["coalesce", ["get", "office_per_acre"], 0], "#2e1065", 1, "#4c1d95", 5, "#7c3aed", 15, "#c4b5fd"];
+const INDUSTRIAL_COLOR = ["step", ["coalesce", ["get", "industrial_per_acre"], 0], "#3f3f46", 1, "#52525b", 5, "#a1a1aa", 15, "#e4e4e7"];
+const TRANSPORT_COLOR = ["step", ["coalesce", ["get", "transport_per_acre"], 0], "#155e75", 1, "#0e7490", 5, "#22d3ee", 20, "#ecfeff"];
+
+function addFill(id, source, color, extra) {
+  if (map.getLayer(id)) return;
+  map.addLayer(Object.assign({
+    id,
+    type: "fill",
+    source,
+    paint: { "fill-color": color, "fill-opacity": 0.85, "fill-antialias": false },
+  }, extra || {}));
+}
+
 function addOverlays() {
-  const before = (map.getStyle().layers || []).find((layer) => layer.type === "symbol");
-  const beforeId = before && before.id;
+  tuneBasemap();
+  ensureHatch();
   if (!map.getSource("usgs")) {
     map.addSource("usgs", {
       type: "raster",
@@ -117,7 +186,7 @@ function addOverlays() {
     });
   }
   if (!map.getLayer("satellite")) {
-    map.addLayer({ id: "satellite", type: "raster", source: "usgs", paint: { "raster-opacity": 0.78 } }, beforeId);
+    map.addLayer({ id: "satellite", type: "raster", source: "usgs", paint: { "raster-opacity": 0.78 } });
   }
   if (map.getLayer("building")) map.setLayoutProperty("building", "visibility", "none");
   const buildingSource = map.getSource("openmaptiles");
@@ -127,37 +196,82 @@ function addOverlays() {
       type: "fill-extrusion",
       source: "openmaptiles",
       "source-layer": "building",
-      minzoom: 13,
+      minzoom: 14,
+      layout: { visibility: "none" },
       paint: {
-        "fill-extrusion-color": ["interpolate", ["linear"], ["coalesce", ["get", "render_height"], 0], 0, "#243044", 40, "#c5b49a", 120, "#f4efe4"],
+        "fill-extrusion-color": "#1c2430",
         "fill-extrusion-height": ["coalesce", ["get", "render_height"], 8],
         "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0],
-        "fill-extrusion-opacity": 0.82,
+        "fill-extrusion-opacity": 0.35,
       },
-    }, beforeId);
+    });
   }
-  if (!map.getSource("radar")) {
-    map.addSource("radar", { type: "raster", tiles: [], tileSize: 256, attribution: "RainViewer" });
-    map.addLayer({ id: "radar", type: "raster", source: "radar", paint: { "raster-opacity": 0.42 } });
+  if (!map.getSource("mask")) {
+    map.addSource("mask", { type: "geojson", data: empty() });
+    map.addLayer({ id: "mask", type: "fill", source: "mask", paint: { "fill-color": "#05070a", "fill-opacity": 0.72 } });
+    map.addLayer({ id: "mask-line", type: "line", source: "mask", paint: { "line-color": "#6e7681", "line-width": 1 } });
+  }
+  if (!map.getSource("parks")) {
+    map.addSource("parks", { type: "geojson", data: empty(), attribution: "OpenStreetMap" });
+    map.addLayer({ id: "parks", type: "fill", source: "parks", paint: { "fill-color": "#2f5d3a", "fill-opacity": 0.45 } });
   }
   if (!map.getSource("population")) {
-    map.addSource("population", { type: "geojson", data: empty(), attribution: "US Census ACS 2023 and TIGER 2023" });
+    map.addSource("population", { type: "geojson", data: empty(), attribution: "US Census ACS 2019-2023 5-year and TIGER 2023" });
     map.addLayer({
       id: "population",
       type: "fill",
       source: "population",
+      filter: ["!=", ["get", "population_status"], "unknown"],
       paint: {
-        "fill-color": ["case",
-          ["==", ["typeof", ["get", "density"]], "number"],
-          ["interpolate", ["linear"], ["get", "density"], 0, "#16324f", 1500, "#1aa6c7", 6000, "#f2e27a", 18000, "#ffb020"],
-          "#6b7280",
-        ],
-        "fill-opacity": 0.42,
+        "fill-color": ["step", ["coalesce", ["get", "density"], 0], "#1b2430", 800, "#222f3d", 2000, "#2a3a4b", 5000, "#33475a", 10000, "#3d5468"],
+        "fill-opacity": 0.34,
         "fill-antialias": false,
-        "fill-outline-color": "rgba(8, 16, 28, 0.35)",
       },
     });
+    map.addLayer({
+      id: "population-nodata",
+      type: "fill",
+      source: "population",
+      filter: ["==", ["get", "population_status"], "unknown"],
+      paint: { "fill-pattern": "nodata-hatch", "fill-opacity": 0.9 },
+    });
     map.on("click", "population", (event) => openTract(event.features[0].properties));
+  }
+  if (!map.getSource("landuse")) {
+    map.addSource("landuse", { type: "geojson", data: empty(), attribution: "OpenStreetMap" });
+    map.addLayer({ id: "landuse", type: "fill", source: "landuse", paint: { "fill-color": "#f59e0b", "fill-opacity": 0.12 } });
+    map.addLayer({ id: "landuse-line", type: "line", source: "landuse", paint: { "line-color": "#f59e0b", "line-width": 1, "line-opacity": 0.8 } });
+  }
+  if (!map.getSource("activity")) {
+    map.addSource("activity", { type: "geojson", data: empty(), attribution: "Census LODES WAC 2024" });
+    addFill("industrial", "activity", INDUSTRIAL_COLOR, { filter: [">=", ["get", "industrial_per_acre"], 1], paint: { "fill-color": INDUSTRIAL_COLOR, "fill-opacity": 0.55, "fill-antialias": false } });
+    addFill("office", "activity", OFFICE_COLOR, { filter: [">=", ["get", "office_per_acre"], 1], paint: { "fill-color": OFFICE_COLOR, "fill-opacity": 0.5, "fill-antialias": false } });
+    addFill("transport", "activity", TRANSPORT_COLOR, { filter: [">=", ["get", "transport_per_acre"], 1], paint: { "fill-color": TRANSPORT_COLOR, "fill-opacity": 0.7, "fill-antialias": false } });
+    addFill("activity", "activity", WARM, { filter: [">=", ["get", "public_per_acre"], 1], paint: { "fill-color": WARM, "fill-opacity": 0.88, "fill-antialias": false } });
+    map.addLayer({
+      id: "activity-3d",
+      type: "fill-extrusion",
+      source: "activity",
+      minzoom: 11,
+      filter: [">=", ["get", "public_per_acre"], 1],
+      layout: { visibility: "none" },
+      paint: {
+        "fill-extrusion-color": WARM,
+        "fill-extrusion-height": ["interpolate", ["linear"], ["coalesce", ["get", "public_per_acre"], 0], 0, 0, 100, 480],
+        "fill-extrusion-opacity": 0.92,
+      },
+    });
+    const explain = (event) => {
+      const props = event.features[0].properties;
+      const rate = props.public_per_acre;
+      openCard({
+        title: rate == null || rate === "" ? "Public-facing jobs per acre unknown" : `${rate} public-facing jobs per acre`,
+        detail: `Retail, arts, and food ${props.public_jobs}. Office ${props.office_jobs}. Industrial ${props.industrial_jobs}. Transport ${props.transport_jobs}.`,
+        meta: "LODES WAC 2024, annual typical weekday, estimate. H3 resolution 9. Per acre uses the equal-area cell. Not a headcount. Bar height in 3D is the same rate, not a building.",
+      });
+    };
+    map.on("click", "activity", explain);
+    map.on("click", "activity-3d", explain);
   }
   if (!map.getSource("crowd")) {
     map.addSource("crowd", { type: "geojson", data: empty() });
@@ -165,11 +279,12 @@ function addOverlays() {
       id: "crowd",
       type: "heatmap",
       source: "crowd",
+      layout: { visibility: "none" },
       paint: {
-        "heatmap-radius": ["interpolate", ["linear"], ["zoom"], 10, 16, 14, 36],
-        "heatmap-opacity": 0.65,
+        "heatmap-radius": ["interpolate", ["linear"], ["zoom"], 10, 12, 14, 28],
+        "heatmap-opacity": 0.45,
         "heatmap-weight": ["interpolate", ["linear"], ["coalesce", ["get", "pressure"], 0], 0, 0, 3, 1],
-        "heatmap-color": ["interpolate", ["linear"], ["heatmap-density"], 0, "rgba(0,0,0,0)", 0.45, "#7a2cff", 0.8, "#ff4fd8", 1, "#ffd1f0"],
+        "heatmap-color": ["interpolate", ["linear"], ["heatmap-density"], 0, "rgba(0,0,0,0)", 0.5, "#7c3a00", 1, "#fbbf24"],
       },
     });
   }
@@ -179,11 +294,12 @@ function addOverlays() {
       id: "jobs",
       type: "heatmap",
       source: "jobs",
+      layout: { visibility: "none" },
       paint: {
-        "heatmap-radius": ["interpolate", ["linear"], ["zoom"], 9, 10, 12, 18, 14, 28],
-        "heatmap-opacity": 0.55,
+        "heatmap-radius": ["interpolate", ["linear"], ["zoom"], 9, 8, 13, 22],
+        "heatmap-opacity": 0.4,
         "heatmap-weight": ["interpolate", ["linear"], ["coalesce", ["get", "jobs"], 0], 0, 0, 20000, 1],
-        "heatmap-color": ["interpolate", ["linear"], ["heatmap-density"], 0, "rgba(0,0,0,0)", 0.3, "#1b4f72", 0.7, "#f0c14a", 1, "#ffb020"],
+        "heatmap-color": ["interpolate", ["linear"], ["heatmap-density"], 0, "rgba(0,0,0,0)", 0.6, "#7c3a00", 1, "#fbbf24"],
       },
     });
   }
@@ -193,11 +309,12 @@ function addOverlays() {
       id: "residents",
       type: "heatmap",
       source: "residents",
+      layout: { visibility: "none" },
       paint: {
-        "heatmap-radius": ["interpolate", ["linear"], ["zoom"], 9, 10, 12, 18, 14, 28],
-        "heatmap-opacity": 0.45,
+        "heatmap-radius": ["interpolate", ["linear"], ["zoom"], 9, 8, 13, 22],
+        "heatmap-opacity": 0.35,
         "heatmap-weight": ["interpolate", ["linear"], ["coalesce", ["get", "resident_workers"], 0], 0, 0, 8000, 1],
-        "heatmap-color": ["interpolate", ["linear"], ["heatmap-density"], 0, "rgba(0,0,0,0)", 0.35, "#145a32", 1, "#7CFFB2"],
+        "heatmap-color": ["interpolate", ["linear"], ["heatmap-density"], 0, "rgba(0,0,0,0)", 0.5, "#33475a", 1, "#94a3b8"],
       },
     });
   }
@@ -207,24 +324,28 @@ function addOverlays() {
       id: "flows",
       type: "line",
       source: "flows",
-      minzoom: 11,
+      minzoom: 10,
       paint: {
-        "line-color": "#f2e27a",
-        "line-width": ["interpolate", ["linear"], ["coalesce", ["get", "commuters"], 0], 0, 0.4, 2000, 3],
-        "line-opacity": 0.35,
+        "line-color": "#67e8f9",
+        "line-width": ["interpolate", ["linear"], ["coalesce", ["get", "commuters"], 0], 0, 0.4, 2000, 2.4],
+        "line-opacity": 0.55,
       },
     });
   }
-  if (!map.getSource("traffic")) {
-    map.addSource("traffic", { type: "geojson", data: empty(), attribution: "GA traffic counts" });
+  if (!map.getSource("roads")) {
+    map.addSource("roads", { type: "geojson", data: empty(), attribution: "GDOT AADT 2023 on TIGER 2024 roads" });
     map.addLayer({
-      id: "traffic",
-      type: "circle",
-      source: "traffic",
+      id: "roads",
+      type: "line",
+      source: "roads",
+      layout: { "line-cap": "round", "line-join": "round" },
       paint: {
-        "circle-radius": ["interpolate", ["linear"], ["zoom"], 9, 1.2, 13, 2.5, 16, 4],
-        "circle-color": ["interpolate", ["linear"], ["coalesce", ["get", "aadt"], 0], 0, "#8d97a6", 10000, "#f0c14a", 40000, "#ff5a5a"],
-        "circle-opacity": 0.75,
+        "line-color": "#e6edf3",
+        "line-opacity": 0.78,
+        "line-width": ["interpolate", ["linear"], ["zoom"],
+          8, ["step", ["coalesce", ["get", "aadt"], 0], 0.5, 5000, 0.8, 25000, 1.3, 75000, 1.9, 150000, 2.6],
+          13, ["step", ["coalesce", ["get", "aadt"], 0], 1.1, 5000, 2, 25000, 3.2, 75000, 4.6, 150000, 6.4],
+        ],
       },
     });
   }
@@ -235,17 +356,56 @@ function addOverlays() {
       type: "line",
       source: "incident-lines",
       paint: {
-        "line-color": ["match", ["get", "severity"], "minor", "#f0c14a", "moderate", "#f08a2a", "major", "#ff3b30", "severe", "#ff3b30", "#ff8a80"],
-        "line-width": ["interpolate", ["linear"], ["zoom"], 9, 1.2, 13, 3, 16, 5],
+        "line-color": ["match", ["get", "severity"], "minor", "#f0c14a", "moderate", "#f08a2a", "major", "#ef4444", "severe", "#ef4444", "#fca5a5"],
+        "line-width": ["interpolate", ["linear"], ["zoom"], 9, 1.4, 13, 3.2, 16, 5],
       },
     });
   }
   if (!map.getSource("routes")) {
     map.addSource("routes", { type: "geojson", data: empty(), attribution: "MARTA" });
-    map.addLayer({ id: "routes-glow", type: "line", source: "routes", paint: { "line-color": "#7CFFB2", "line-width": 5, "line-opacity": 0.28, "line-blur": 1 } });
-    map.addLayer({ id: "routes", type: "line", source: "routes", paint: { "line-color": ["coalesce", ["get", "color"], "#8fd"], "line-width": 2 } });
+    map.addLayer({ id: "routes-glow", type: "line", source: "routes", paint: { "line-color": "#67e8f9", "line-width": 5, "line-opacity": 0.18, "line-blur": 1 } });
+    map.addLayer({ id: "routes", type: "line", source: "routes", paint: { "line-color": ["coalesce", ["get", "color"], "#67e8f9"], "line-width": 2 } });
   }
-  const colors = { vehicles: "#7CFFB2", events: "#E6D3A1", incidents: "#FF5A5A", waze: "#F0A202", cameras: "#D7DDE6", gauges: "#7EB6D9", road_weather: "#C9D6B8", airspace: "#F4F7FB", stops: "#9FB0C3", venues: "#FFFFFF" };
+  if (!map.getSource("schedule")) {
+    map.addSource("schedule", { type: "geojson", data: empty(), attribution: "MARTA weekday GTFS" });
+    map.addLayer({
+      id: "schedule",
+      type: "circle",
+      source: "schedule",
+      minzoom: 11,
+      paint: {
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], 9, ["interpolate", ["linear"], ["coalesce", ["get", "departures"], 0], 0, 1.2, 40, 5], 13, ["interpolate", ["linear"], ["coalesce", ["get", "departures"], 0], 0, 2, 40, 9]],
+        "circle-color": "#67e8f9",
+        "circle-opacity": 0.75,
+        "circle-stroke-width": 0.5,
+        "circle-stroke-color": "#0d1117",
+      },
+    });
+  }
+  if (!map.getSource("stations")) {
+    map.addSource("stations", { type: "geojson", data: empty(), attribution: "GDOT AADT 2023" });
+    map.addLayer({
+      id: "stations",
+      type: "circle",
+      source: "stations",
+      paint: {
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], 9, 1.5, 13, 3.2],
+        "circle-color": "#f8fafc",
+        "circle-stroke-width": 1,
+        "circle-stroke-color": "#0d1117",
+        "circle-opacity": ["step", ["zoom"],
+          ["case", [">=", ["get", "aadt"], 50000], 0.95, 0],
+          10, ["case", [">=", ["get", "aadt"], 10000], 0.9, 0],
+          12, 0.8,
+        ],
+      },
+    });
+  }
+  if (!map.getSource("radar")) {
+    map.addSource("radar", { type: "raster", tiles: [], tileSize: 256, attribution: "RainViewer" });
+    map.addLayer({ id: "radar", type: "raster", source: "radar", paint: { "raster-opacity": 0.42 } });
+  }
+  const colors = { vehicles: "#67e8f9", events: "#fbbf24", incidents: "#ef4444", waze: "#f59e0b", cameras: "#d7dde6", gauges: "#7eb6d9", road_weather: "#c9d6b8", airspace: "#f4f7fb", stops: "#9fb0c3", venues: "#fbbf24" };
   for (const id of POINT_LAYERS) {
     if (!map.getSource(id)) {
       map.addSource(id, { type: "geojson", data: empty(), attribution: id === "waze" ? "Waze via GEMA" : "" });
@@ -256,10 +416,10 @@ function addOverlays() {
         paint: {
           "circle-radius": id === "vehicles"
             ? ["interpolate", ["linear"], ["zoom"], 9, 1.6, 12, 3.2, 15, 6]
-            : ["interpolate", ["linear"], ["zoom"], 9, 2, 13, 4.5, 16, 7],
+            : ["interpolate", ["linear"], ["zoom"], 9, 3, 13, 6, 16, 9],
           "circle-color": colors[id],
           "circle-stroke-width": 1,
-          "circle-stroke-color": "#061018",
+          "circle-stroke-color": "#0d1117",
           "circle-opacity": 0.92,
         },
       });
@@ -271,40 +431,122 @@ function addOverlays() {
     map.on("mouseenter", id, onPointer);
     map.on("mouseleave", id, onPointer);
   }
-  map.off("click", "incident-lines", onFeatureClick);
-  map.on("click", "incident-lines", onFeatureClick);
+  if (map.getLayer("venues")) {
+    map.setPaintProperty("venues", "circle-color", "rgba(251, 191, 36, 0.12)");
+    map.setPaintProperty("venues", "circle-stroke-color", "#fbbf24");
+    map.setPaintProperty("venues", "circle-stroke-width", 1.6);
+    map.setPaintProperty("venues", "circle-opacity", 1);
+    map.setPaintProperty("venues", "circle-radius", [
+      "interpolate", ["linear"], ["zoom"],
+      8, ["case", ["==", ["typeof", ["get", "capacity"]], "number"], ["interpolate", ["linear"], ["get", "capacity"], 4000, 4, 71000, 11], 3],
+      13, ["case", ["==", ["typeof", ["get", "capacity"]], "number"], ["interpolate", ["linear"], ["get", "capacity"], 4000, 8, 71000, 26], 6],
+    ]);
+  }
   if (map.getLayer("vehicles")) {
     map.setPaintProperty("vehicles", "circle-color", [
       "match", ["get", "occupancy"],
-      "many_seats", "#7CFFB2",
+      "many_seats", "#67e8f9",
       "few_seats", "#e6c15a",
       "standing", "#f08a2a",
-      "full", "#ff5a5a",
+      "full", "#ef4444",
       "empty", "#d7dde6",
       "#8d97a6",
     ]);
   }
+  map.off("click", "incident-lines", onFeatureClick);
+  map.on("click", "incident-lines", onFeatureClick);
   map.off("click", "flows", onFeatureClick);
   map.on("click", "flows", onFeatureClick);
-  map.off("click", "traffic", onFeatureClick);
-  map.on("click", "traffic", onFeatureClick);
+  map.off("click", "roads", onFeatureClick);
+  map.on("click", "roads", onFeatureClick);
+  map.off("click", "stations", onFeatureClick);
+  map.on("click", "stations", onFeatureClick);
+  map.off("click", "schedule", onFeatureClick);
+  map.on("click", "schedule", onFeatureClick);
   if (!map.getLayer("venue-names")) {
     map.addLayer({
       id: "venue-names",
       type: "symbol",
       source: "venues",
-      minzoom: 13,
+      minzoom: 12,
       layout: {
-        "text-field": ["get", "title"],
+        "text-field": ["coalesce", ["get", "name"], ["get", "title"]],
         "text-size": 12,
-        "text-offset": [0, 1.1],
+        "text-offset": [0, 1.15],
         "text-font": ["Noto Sans Regular"],
         "text-anchor": "top",
         "text-allow-overlap": false,
         "text-optional": true,
+        "text-padding": 4,
+      },
+      paint: { "text-color": "#f5f7fa", "text-halo-color": "#0d1117", "text-halo-width": 1.4 },
+    });
+  }
+  if (!map.getSource("hubs")) {
+    map.addSource("hubs", { type: "geojson", data: empty() });
+    map.addLayer({
+      id: "hubs-ring",
+      type: "circle",
+      source: "hubs",
+      paint: {
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], 8, 10, 12, 22],
+        "circle-color": "rgba(103, 232, 249, 0.16)",
+        "circle-stroke-color": "#67e8f9",
+        "circle-stroke-width": 2,
+      },
+    });
+    map.on("click", "hubs-ring", onFeatureClick);
+  }
+  if (!map.getSource("labels")) {
+    map.addSource("labels", { type: "geojson", data: empty() });
+    const labelPaint = { "text-color": "#f5f7fa", "text-halo-color": "#0d1117", "text-halo-width": 1.5 };
+    map.addLayer({
+      id: "labels-major",
+      type: "symbol",
+      source: "labels",
+      filter: ["==", ["get", "tier"], 1],
+      minzoom: 8,
+      layout: {
+        "text-field": ["get", "name"],
+        "text-size": ["interpolate", ["linear"], ["zoom"], 8, 13, 12, 16],
+        "text-font": ["Noto Sans Regular"],
+        "text-allow-overlap": false,
+        "text-padding": 6,
+      },
+      paint: labelPaint,
+    });
+    map.addLayer({
+      id: "labels-local",
+      type: "symbol",
+      source: "labels",
+      filter: ["==", ["get", "tier"], 2],
+      minzoom: 10.5,
+      layout: {
+        "text-field": ["get", "name"],
+        "text-size": 12,
+        "text-font": ["Noto Sans Regular"],
+        "text-allow-overlap": false,
+        "text-optional": true,
+        "text-padding": 4,
+      },
+      paint: labelPaint,
+    });
+  }
+  if (!map.getSource("shields")) {
+    map.addSource("shields", { type: "geojson", data: empty() });
+    map.addLayer({
+      id: "shields",
+      type: "symbol",
+      source: "shields",
+      minzoom: 8,
+      layout: {
+        "text-field": ["get", "ref"],
+        "text-size": 11,
+        "text-font": ["Noto Sans Regular"],
+        "text-allow-overlap": false,
         "text-padding": 2,
       },
-      paint: { "text-color": "#ffffff", "text-halo-color": "#061018", "text-halo-width": 1.2 },
+      paint: { "text-color": "#0d1117", "text-halo-color": "#e6edf3", "text-halo-width": 5 },
     });
   }
 }
@@ -336,16 +578,25 @@ function applyStyleLook() {
 }
 
 function syncDimension() {
-  const spec = STYLES[state.styleId];
-  if (map.getLayer("buildings-3d")) {
-    map.setLayoutProperty("buildings-3d", "visibility", state.threeD ? "visible" : "none");
-  }
   const dim = document.getElementById("dim");
   if (dim) {
     dim.setAttribute("aria-pressed", String(state.threeD));
     dim.textContent = state.threeD ? "3D" : "2D";
   }
-  if (map.isStyleLoaded()) map.easeTo({ pitch: state.threeD ? (spec.pitch || 55) : 0, duration: 450 });
+  if (!map.isStyleLoaded()) return;
+  if (state.threeD) {
+    map.touchPitch.enable();
+    if (map.getZoom() < 11 || map.getPitch() < 20) {
+      map.easeTo({ pitch: 45, zoom: Math.max(map.getZoom(), 11.15), duration: 650 });
+    }
+  } else {
+    map.touchPitch.disable();
+    if (map.getPitch() > 1) map.easeTo({ pitch: 0, duration: 400 });
+  }
+  const show3d = state.threeD && map.getZoom() >= 11 && layerOn("activity");
+  if (map.getLayer("activity-3d")) map.setLayoutProperty("activity-3d", "visibility", show3d ? "visible" : "none");
+  if (map.getLayer("activity") && layerOn("activity")) map.setLayoutProperty("activity", "visibility", show3d ? "none" : "visible");
+  if (map.getLayer("buildings-3d")) map.setLayoutProperty("buildings-3d", "visibility", state.threeD && map.getZoom() >= 14 ? "visible" : "none");
 }
 
 function useStyle(id) {
@@ -354,8 +605,6 @@ function useStyle(id) {
   state.styleId = id;
   state.threeD = Boolean(spec.pitch || spec.terrain);
   document.querySelectorAll("#style-menu button").forEach((button) => button.classList.toggle("on", button.dataset.style === id));
-  document.getElementById("style-menu").hidden = true;
-  document.getElementById("style-btn").setAttribute("aria-expanded", "false");
   if (state.loadedUrl === spec.url && map.isStyleLoaded()) {
     applyStyleLook();
     return;
@@ -368,13 +617,13 @@ let ticking = false;
 map.on("style.load", () => {
   addOverlays();
   applyStyleLook();
-  loadLandmarks();
   applyVisibility();
-  if (state.snapshot) poll();
+  renderLegend();
+  poll();
   if (!state.boundMapClick) {
     state.boundMapClick = true;
     map.on("click", (event) => {
-      const layers = ["population", "incident-lines", "flows", "traffic", ...POINT_LAYERS].filter((id) => map.getLayer(id));
+      const layers = ["population", "activity", "activity-3d", "roads", "stations", "schedule", "hubs-ring", "incident-lines", "flows", ...POINT_LAYERS].filter((id) => map.getLayer(id));
       if (layers.length && map.queryRenderedFeatures(event.point, { layers }).length) return;
       const tract = nearestTract(event.lngLat.lat, event.lngLat.lng);
       if (tract) openTract(tract);
@@ -390,19 +639,38 @@ map.on("style.load", () => {
 function setLayer(id, on) {
   const input = document.querySelector(`input[data-layer="${id}"]`);
   if (input) input.checked = on;
-  const extra = { routes: ["routes", "routes-glow"], incidents: ["incidents", "incident-lines"] };
+  const extra = {
+    routes: ["routes", "routes-glow"],
+    incidents: ["incidents", "incident-lines"],
+    population: ["population", "population-nodata"],
+    landuse: ["landuse", "landuse-line"],
+    venues: ["venues", "venue-names"],
+  };
   for (const layerId of extra[id] || [id]) {
     if (map.getLayer(layerId)) map.setLayoutProperty(layerId, "visibility", on ? "visible" : "none");
   }
+  if (id === "activity") syncDimension();
   if (id === "crime") renderCrime(on);
-  if (on && state.snapshot) {
-    const layers = state.snapshot.layers || {};
-    if (id === "flows") loadStatic("flows", "/data/flows.geojson");
-    if (id === "traffic") loadStatic("traffic", "/data/traffic.geojson");
-    if (id === "population") loadStatic("population", "/data/tracts.geojson");
-    if (id === "jobs") loadStatic("jobs", "/data/jobs.geojson");
-    if (id === "residents") loadStatic("residents", "/data/residents.geojson");
+  const files = {
+    activity: "data/activity.geojson",
+    office: "data/activity.geojson",
+    industrial: "data/activity.geojson",
+    transport: "data/activity.geojson",
+    population: "data/tracts.geojson",
+    roads: "data/roads.geojson",
+    stations: "data/stations.geojson",
+    flows: "data/flows.geojson",
+    jobs: "data/jobs.geojson",
+    residents: "data/residents.geojson",
+    landuse: "data/landuse.geojson",
+    parks: "data/parks.geojson",
+    venues: "data/venues.geojson",
+  };
+  if (on && files[id]) {
+    const sourceId = files[id].includes("activity") ? "activity" : id;
+    loadStatic(sourceId, files[id]);
   }
+  renderLegend();
 }
 
 function applyVisibility() {
@@ -417,14 +685,17 @@ function applyMode(mode, shouldFly = true) {
   document.querySelectorAll("#modes button").forEach((button) => button.classList.toggle("on", button.dataset.mode === mode));
   const allow = new Set(MODES[mode]);
   for (const [id] of TOGGLES) setLayer(id, mode === "sources" ? false : allow.has(id));
-  const preset = { airport: "airport", transit: "midtown", movement: "metro", all: "metro" }[mode] || "downtown";
+  const preset = { airport: "airport", transit: "midtown", movement: "metro", all: "metro", traffic: "metro" }[mode] || "downtown";
   if (shouldFly && mode !== "sources") fly(preset);
+  renderLegend();
 }
 
 function fly(name) {
   if (!map.isStyleLoaded()) return;
   const preset = PRESETS[name] || PRESETS.metro;
-  map.flyTo({ center: preset.center, zoom: preset.zoom, pitch: state.threeD ? preset.pitch : 0, bearing: preset.bearing, duration: 1200 });
+  const pitched = state.threeD && preset.zoom >= 11;
+  if (!pitched) state.threeD = false;
+  map.flyTo({ center: preset.center, zoom: preset.zoom, pitch: pitched ? 45 : 0, bearing: 0, duration: 900 });
 }
 
 document.getElementById("modes").addEventListener("click", (event) => {
@@ -435,11 +706,19 @@ document.getElementById("dim").addEventListener("click", () => {
   state.threeD = !state.threeD;
   syncDimension();
 });
-document.getElementById("reset").addEventListener("click", () => {
-  state.threeD = true;
-  state.styleId = "city3d";
-  useStyle("city3d");
+document.getElementById("zoom-in").addEventListener("click", () => map.zoomIn());
+document.getElementById("zoom-out").addEventListener("click", () => map.zoomOut());
+document.getElementById("compass").addEventListener("click", () => map.easeTo({ bearing: 0, pitch: state.threeD ? 45 : 0, duration: 400 }));
+document.getElementById("locate").addEventListener("click", () => {
+  state.threeD = false;
   fly("metro");
+  syncDimension();
+});
+document.getElementById("sources-btn").addEventListener("click", () => {
+  document.getElementById("source-drawer").hidden = !document.getElementById("source-drawer").hidden;
+});
+document.getElementById("sources-close").addEventListener("click", () => {
+  document.getElementById("source-drawer").hidden = true;
 });
 document.getElementById("layers-close").addEventListener("click", () => {
   document.getElementById("layers").hidden = true;
@@ -469,10 +748,6 @@ for (const [id, spec] of Object.entries(STYLES)) {
   button.addEventListener("click", () => useStyle(id));
   styleMenu.append(button);
 }
-document.getElementById("style-btn").addEventListener("click", (event) => {
-  styleMenu.hidden = !styleMenu.hidden;
-  event.currentTarget.setAttribute("aria-expanded", String(!styleMenu.hidden));
-});
 document.getElementById("opacity").addEventListener("input", (event) => {
   const value = Number(event.target.value) / 100;
   if (map.getLayer("satellite")) map.setPaintProperty("satellite", "raster-opacity", value * 0.7);
@@ -645,27 +920,18 @@ function paintLayerBadges(layers) {
   }
 }
 
-function setFreshness(layer) {
-  const pill = document.getElementById("livepill");
-  const offline = document.getElementById("offline");
-  if (offline) offline.hidden = !state.liveOffline;
-  if (!pill) return;
-  let label = "unknown";
-  let live = false;
-  if (state.liveOffline) {
-    label = "OFFLINE";
-  } else
-  if (layer && layer.status === "ok" && layer.fetched_at) {
-    const age = Date.now() - Date.parse(layer.fetched_at);
-    if (Number.isFinite(age) && age >= 0 && age < 180000) {
-      live = true;
-      label = "LIVE";
-    } else label = "stale";
-  } else if (layer && layer.status) label = layer.status;
-  pill.classList.toggle("off", !live);
-  pill.replaceChildren();
-  const dot = document.createElement("i");
-  pill.append(dot, document.createTextNode(" " + label));
+function paintStatus() {
+  const chip = document.getElementById("status-chip");
+  if (!chip) return;
+  const vintages = state.vintages || {};
+  const live = state.liveOffline ? "offline" : "on";
+  chip.textContent = `Live feeds: ${live} · Data: ${vintages.lodes || "LODES"} · ${vintages.acs || "ACS 2019–2023 5-yr"} · ${vintages.aadt || "GDOT AADT"}`;
+  const note = document.getElementById("vintage-note");
+  if (note && vintages.acs_note) note.textContent = `${vintages.acs_note} ${vintages.roads_note || ""}`.trim();
+}
+
+function setFreshness() {
+  paintStatus();
 }
 
 const loadedDocs = {};
@@ -707,7 +973,7 @@ async function offlineSnapshot() {
       rail: bakedLayer("unknown", "Live feed offline. Rail arrival waits are unknown."),
       crowd: bakedLayer("unknown", "Live feed offline. Schedule windows from the network are unknown. Weekday stop times baked in the tracts still respond to the hour slider."),
       events: bakedLayer("unknown", "Live feed offline. Event listings are unknown."),
-      population: bakedLayer("ok", "Baked ACS 2023 population on TIGER 2023 tracts.", { year: "2023", count: 1330, dropped: 0, unknown_population: 0, record_kind: "census_tract" }),
+      population: bakedLayer("ok", "Baked ACS 2019–2023 5-year population on TIGER 2023 tracts.", { year: "2019–2023 5-yr", count: 1330, dropped: 0, unknown_population: 0, record_kind: "census_tract" }),
       jobs: bakedLayer("estimated", "Baked LODES 2024 jobs. Annual typical weekday, estimate.", { record_kind: "estimate", count: 1329 }),
       residents: bakedLayer("estimated", "Baked LODES 2024 resident workers. Annual typical weekday, estimate.", { record_kind: "estimate", count: 1330 }),
       flows: bakedLayer("estimated", "Baked largest LODES 2024 flows. Annual typical weekday, estimate.", { record_kind: "estimate", count: 2500 }),
@@ -746,11 +1012,26 @@ async function poll() {
   renderPanels(layers);
   paintLayerBadges(layers);
   try {
-    if (layerOn("population")) await loadStatic("population", "/data/tracts.geojson");
-    if (layerOn("jobs")) await loadStatic("jobs", "/data/jobs.geojson");
-    if (layerOn("residents")) await loadStatic("residents", "/data/residents.geojson");
-    if (layerOn("traffic")) await loadStatic("traffic", "/data/traffic.geojson");
-    if (layerOn("flows")) await loadStatic("flows", "/data/flows.geojson");
+    await loadStatic("mask", "data/mask.geojson");
+    await loadStatic("activity", "data/activity.geojson");
+    await loadStatic("population", "data/tracts.geojson");
+    await loadStatic("roads", "data/roads.geojson");
+    await loadStatic("stations", "data/stations.geojson");
+    await loadStatic("landuse", "data/landuse.geojson");
+    await loadStatic("parks", "data/parks.geojson");
+    await loadStatic("venues", "data/venues.geojson");
+    await loadStatic("labels", "data/labels.geojson");
+    await loadStatic("shields", "data/shields.geojson");
+    await loadStatic("hubs", "data/hubs.geojson");
+    if (layerOn("jobs")) await loadStatic("jobs", "data/jobs.geojson");
+    if (layerOn("residents")) await loadStatic("residents", "data/residents.geojson");
+    if (layerOn("flows")) await loadStatic("flows", "data/flows.geojson");
+    paintSchedule();
+    if (!state.vintages) {
+      try { state.vintages = await (await fetch(asset("data/vintages.json"))).json(); } catch (err) { state.vintages = {}; }
+    }
+    paintStatus();
+    renderLegend();
     if (!state.railLoaded && map.getSource("routes")) {
       state.railLoaded = true;
       const rail = await (await fetch(asset("data/rail.geojson"))).json();
@@ -879,10 +1160,13 @@ function renderPanels(layers) {
     }
   }
 
+  const passengers = layers.airport_passengers || {};
   const airport = layers.airport || {};
-  document.getElementById("airport-line").textContent = airport.status !== "ok"
-    ? "Unknown"
-    : airport.atl_listed ? (airport.summary || "ATL is named in the FAA bulletin.") : "ATL was not named in this FAA bulletin.";
+  document.getElementById("airport-line").textContent = passengers.status === "published"
+    ? passengers.note
+    : airport.status !== "ok"
+      ? "Unknown"
+      : airport.atl_listed ? (airport.summary || "ATL is named in the FAA bulletin.") : "ATL was not named in this FAA bulletin.";
 
   const keys = Object.keys(layers);
   const responded = keys.filter((key) => layers[key] && (layers[key].status === "ok" || layers[key].status === "stale")).length;
@@ -1058,7 +1342,7 @@ function openTract(tract) {
     handle,
     title,
     note,
-    lineFor("ACS 2023 population", tract.population, tract.density == null ? "" : ` · ${tract.density} per sq mi`),
+    lineFor("ACS 2019–2023 5-year population", tract.population, tract.density == null ? "" : ` · ${tract.density} per sq mi`),
     lineFor("LODES jobs", tract.jobs),
     lineFor("LODES resident workers", tract.resident_workers),
     lineFor(`Scheduled departures, hour ${hourIndex()}`, transit.scheduled),
@@ -1098,10 +1382,108 @@ function openCard(properties) {
   card.hidden = false;
 }
 
-function clock() {
-  const formatted = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date());
-  document.getElementById("clock").textContent = formatted;
+function formatHour(hour) {
+  const suffix = hour < 12 ? "AM" : "PM";
+  const clockHour = hour % 12 || 12;
+  return `Weekday ${clockHour}:00 ${suffix}`;
 }
+
+function paintSchedule() {
+  const source = map.getSource("schedule");
+  if (!source) return;
+  const hour = hourIndex();
+  const features = [];
+  for (const tract of state.tracts || []) {
+    const departures = tract.departures;
+    if (!Array.isArray(departures) || tract.lat == null || tract.lon == null) continue;
+    const count = departures[hour];
+    if (count == null || count <= 0) continue;
+    features.push(point(tract.lon, tract.lat, {
+      title: `${count} scheduled stop-events`,
+      detail: `${formatHour(hour)}. Published weekday GTFS.`,
+      meta: "Stop-events, not boardings. Hours with no scheduled stop are omitted. A missing schedule is not drawn as zero.",
+      departures: count,
+    }));
+  }
+  source.setData({ type: "FeatureCollection", features });
+}
+
+function legendBlock(title, unit, rows, source) {
+  const block = document.createElement("div");
+  block.className = "legend-block";
+  const heading = document.createElement("strong");
+  heading.textContent = title;
+  const note = document.createElement("em");
+  note.textContent = unit;
+  block.append(heading, note);
+  for (const [color, label] of rows) {
+    const row = document.createElement("div");
+    row.className = "legend-row";
+    const swatch = document.createElement("i");
+    swatch.className = "swatch";
+    if (color) swatch.style.background = color;
+    else swatch.classList.add("hatch");
+    const text = document.createElement("span");
+    text.textContent = label;
+    row.append(swatch, text);
+    block.append(row);
+  }
+  const cite = document.createElement("small");
+  cite.textContent = source;
+  block.append(cite);
+  return block;
+}
+
+function renderLegend() {
+  const root = document.getElementById("legend");
+  if (!root) return;
+  const vintages = state.vintages || {};
+  root.replaceChildren();
+  if (layerOn("activity")) {
+    root.append(legendBlock(
+      "Public-facing jobs per acre",
+      "Retail, arts, and food. Under 1 per acre is not drawn. Estimate.",
+      [["#7c3a00", "1 – 3"], ["#c2570c", "3 – 10"], ["#f08c1a", "10 – 30"], ["#fbbf24", "30 – 100"], ["#fff3c4", "100+"]],
+      vintages.lodes || "LODES WAC 2024",
+    ));
+  }
+  if (layerOn("office")) {
+    root.append(legendBlock("Office jobs per acre", "Secondary. Annual typical weekday, estimate.", [["#2e1065", "< 1"], ["#4c1d95", "1 – 5"], ["#7c3aed", "5 – 15"], ["#c4b5fd", "15+"]], vintages.lodes || "LODES WAC 2024"));
+  }
+  if (layerOn("industrial")) {
+    root.append(legendBlock("Industrial jobs per acre", "Secondary. Annual typical weekday, estimate.", [["#3f3f46", "< 1"], ["#52525b", "1 – 5"], ["#a1a1aa", "5 – 15"], ["#e4e4e7", "15+"]], vintages.lodes || "LODES WAC 2024"));
+  }
+  if (layerOn("transport")) {
+    root.append(legendBlock("Transport jobs per acre", "Warehousing and transport. Estimate. Not a passenger count.", [["#155e75", "< 1"], ["#0e7490", "1 – 5"], ["#22d3ee", "5 – 20"], ["#ecfeff", "20+"]], vintages.lodes || "LODES WAC 2024"));
+  }
+  if (layerOn("population")) {
+    root.append(legendBlock(
+      "Residents per square mile",
+      "Quiet background. Five-year census, not a crowd.",
+      [["#1b2430", "< 800"], ["#222f3d", "800 – 2,000"], ["#2a3a4b", "2,000 – 5,000"], ["#33475a", "5,000 – 10,000"], ["#3d5468", "10,000+"]],
+      vintages.acs || "ACS 2019–2023 5-yr",
+    ));
+  }
+  if (layerOn("roads")) {
+    root.append(legendBlock(
+      "Vehicles per day",
+      "Interpolated from count stations. Not congestion.",
+      [["#e6edf3", "< 5,000"], ["#e6edf3", "5,000 – 25,000"], ["#e6edf3", "25,000 – 75,000"], ["#e6edf3", "75,000 – 150,000"], ["#e6edf3", "150,000+"]],
+      `${vintages.aadt || "GDOT AADT 2023"} on TIGER 2024 roads`,
+    ));
+  }
+  if (layerOn("flows")) {
+    root.append(legendBlock("Commuter flows", "Annual typical weekday, estimate.", [["#67e8f9", "Width is commuters"]], vintages.lodes || "LODES 2024"));
+  }
+  if (layerOn("schedule")) {
+    root.append(legendBlock("Weekday scheduled stops", "Published GTFS. Not boardings.", [["#67e8f9", "Larger dot, more stop-events"]], vintages.gtfs || "MARTA weekday GTFS"));
+  }
+  if (layerOn("venues")) {
+    root.append(legendBlock("Venues", "Ring size is published seating. Unknown capacity stays a small ring.", [["#fbbf24", "Published capacity"]], "Cited on each place"));
+  }
+  root.append(legendBlock("Missing", "Null is not zero. The dark mask is outside coverage.", [[null, "No data"]], "Hatch"));
+}
+
 function buildToggles() {
   const box = document.getElementById("toggles");
   for (const [id, label, on] of TOGGLES) {
@@ -1145,8 +1527,9 @@ if (whenRange) {
   const paintHour = () => {
     state.scheduleHour = Number(whenRange.value);
     const label = document.getElementById("when-label");
-    if (label) label.textContent = `${state.scheduleHour}:00 ET weekday. Schedule and transit hypothesis only.`;
+    if (label) label.textContent = formatHour(state.scheduleHour);
     redrawScheduled();
+    paintSchedule();
     if (state.selectedTract) openTract(state.selectedTract);
   };
   whenRange.addEventListener("input", paintHour);
@@ -1154,10 +1537,9 @@ if (whenRange) {
 }
 
 buildToggles();
+renderLegend();
 poll();
 setInterval(poll, 12000);
-clock();
-setInterval(clock, 30000);
 document.addEventListener("keydown", (event) => {
   if (event.key === "/" && document.activeElement !== search) { event.preventDefault(); search.focus(); }
 });
