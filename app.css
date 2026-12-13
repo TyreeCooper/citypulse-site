@@ -20,7 +20,11 @@ button { cursor: pointer; }
   backdrop-filter: blur(14px);
 }
 .maplibregl-ctrl-bottom-right { bottom: 18px; right: 64px; }
-.maplibregl-ctrl-attrib { font-size: 11px; background: rgba(13, 17, 23, 0.9) !important; }
+.maplibregl-ctrl-attrib { font-size: 11px; background: rgba(13, 17, 23, 0.9) !important; color: #9AA6B2; }
+.maplibregl-ctrl-attrib-inner { color: #9AA6B2; line-height: 1.4; }
+.maplibregl-ctrl-attrib.maplibregl-compact-show { max-width: calc(100vw - 420px); }
+/* Scale bar sits right of the legend/time dock instead of under it. */
+.maplibregl-ctrl-bottom-left { left: 314px; bottom: 4px; }
 .maplibregl-ctrl-attrib a { color: #f1f5f9 !important; }
 .maplibregl-ctrl-scale {
   background: #0d1117 !important;
@@ -269,6 +273,8 @@ body:not(.has-time) #when, body:not(.has-time) #m-time-btn { display: none !impo
   #float::-webkit-scrollbar { display: none; }
   #float > button { width: 38px; height: 38px; flex: none; }
   .maplibregl-ctrl-bottom-right { right: 54px; bottom: 6px; }
+  .maplibregl-ctrl-bottom-left { left: 6px; bottom: calc(58px + env(safe-area-inset-bottom)); }
+  .maplibregl-ctrl-attrib.maplibregl-compact-show { max-width: calc(100vw - 70px); }
   body.dashboard #float { bottom: 14px; }
   body.dashboard #dock { bottom: 0; }
   #dashboard { left: 6px; right: 6px; bottom: 60px; }
