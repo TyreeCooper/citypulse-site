@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CityPulse ATL</title>
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
+  <link rel="stylesheet" href="app.css" />
+</head>
+<body>
+  <div id="map"></div>
+
+  <header class="topbar">
+    <div class="logo">
+      <span class="mark" aria-hidden="true"></span>
+      <span>
+        <strong>CityPulse <em>ATL</em></strong>
+        <small>Live Atlanta intelligence</small>
+      </span>
+    </div>
+    <div class="live" id="livepill"><i></i> LIVE</div>
+    <div class="clockblock">
+      <time id="clock"></time>
+      <small>Atlanta, GA</small>
+    </div>
+    <form id="search" role="search">
+      <input id="q" type="search" placeholder="Search locations, venues, events, or address" autocomplete="off" aria-label="Search Atlanta" />
+      <ul id="results" hidden></ul>
+    </form>
+  </header>
+
+  <nav id="modes" aria-label="Focus">
+    <button type="button" data-mode="all" class="on">Master</button>
+    <button type="button" data-mode="traffic">Traffic</button>
+    <button type="button" data-mode="transit">Transit</button>
+    <button type="button" data-mode="events">Events</button>
+    <button type="button" data-mode="weather">Weather</button>
+    <button type="button" data-mode="airport">Airport</button>
+    <button type="button" data-mode="movement">Movement</button>
+    <button type="button" data-mode="sources">Sources</button>
+  </nav>
+
+  <p id="offline" class="imagery" hidden>Live feed offline. Vehicles, road events, and rail waits are unknown. Baked tracts, jobs, flows, and road volume are still shown.</p>
+  <p id="imagery-note" class="imagery" hidden>USGS National Map orthoimagery. The service says its tile cache was refreshed June 2024. Scene dates vary across the mosaic. Not a live picture.</p>
+
+  <aside id="layers" class="glass" hidden>
+    <div class="panel-head">
+      <strong>Map layers</strong>
+      <button type="button" id="layers-close" aria-label="Collapse layers">×</button>
+    </div>
+    <div id="toggles"></div>
+    <label class="slider">Layer opacity <input id="opacity" type="range" min="20" max="100" value="80" /></label>
+  </aside>
+
+  <aside id="intel" class="glass" hidden>
+    <div class="panel-head"><strong>Intelligence</strong></div>
+    <p id="summary" class="summary">Waiting for feeds.</p>
+    <h2>Transit by sector</h2>
+    <ul id="hotspots"></ul>
+    <h2>Since last poll</h2>
+    <p id="delta" class="muted">Unknown until a second reading.</p>
+    <h2>Events now</h2>
+    <ul id="now-events"></ul>
+    <h2>Airport</h2>
+    <p id="airport-line" class="muted">Unknown</p>
+    <h2>Sources responding</h2>
+    <p id="responding" class="muted">Unknown</p>
+    <h2 id="crime-head" hidden>Crime by NPU</h2>
+    <ul id="crime" hidden></ul>
+  </aside>
+
+  <label id="when" class="glass when">
+    <span>Schedule</span>
+    <input id="when-range" type="range" min="0" max="23" value="12" step="1" aria-label="Weekday hour, Eastern time" />
+    <em id="when-label">Weekday hour</em>
+  </label>
+
+  <div id="legend" class="glass">
+    <span>People</span>
+    <i></i>
+    <small>Gold jobs and population are estimates or census totals, not a live crowd. Gray transit means occupancy was not reported. Road dots are typical annual volume, not live speed.</small>
+  </div>
+
+  <div id="float">
+    <button type="button" id="style-btn" title="Map style" aria-expanded="false">▣</button>
+    <div id="style-menu" hidden></div>
+    <button type="button" id="dim" aria-pressed="true" title="3D buildings and pitch">3D</button>
+    <button type="button" id="layers-btn" title="Layers">☰</button>
+    <button type="button" id="details-btn" title="Details" aria-pressed="false">i</button>
+    <button type="button" id="dash-btn" title="Dashboard" aria-pressed="false">▦</button>
+    <button type="button" id="reset" title="Reset view">⌖</button>
+  </div>
+
+  <footer id="dashboard" hidden>
+    <section class="glass">
+      <h2>Demand</h2>
+      <p class="muted" id="demand">Unknown. No observed demand series is connected. Schedule pressure is an estimate, not foot traffic.</p>
+    </section>
+    <section class="glass">
+      <h2>Movement this session</h2>
+      <canvas id="movechart" width="280" height="72"></canvas>
+      <p class="muted" id="movenote">Transit vehicles, counted each poll.</p>
+    </section>
+    <section class="glass wide">
+      <h2>Sources</h2>
+      <table id="sources"><tbody></tbody></table>
+    </section>
+    <section class="glass">
+      <h2>Transit by sector</h2>
+      <div id="bars"></div>
+    </section>
+  </footer>
+
+  <article id="card" class="glass" hidden></article>
+
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
