@@ -216,6 +216,7 @@ function orderCityLayers() {
   for (const id of ["mask", "mask-line"]) if (map.getLayer(id)) map.moveLayer(id, before);
   const top = map.getLayer("schedule") ? "schedule" : undefined;
   for (const id of state.baseSymbols || []) if (map.getLayer(id)) map.moveLayer(id, top);
+  if (map.getLayer("centers-label")) map.moveLayer("centers-label");
 }
 
 function tuneBasemap() {
@@ -249,6 +250,19 @@ const OFFICE_COLOR = ["step", ["coalesce", ["get", "office_per_acre"], 0], "#2e1
 const INDUSTRIAL_COLOR = ["step", ["coalesce", ["get", "industrial_per_acre"], 0], "#3f3f46", 1, "#52525b", 5, "#a1a1aa", 15, "#e4e4e7"];
 const TRANSPORT_COLOR = ["step", ["coalesce", ["get", "transport_per_acre"], 0], "#155e75", 1, "#0e7490", 5, "#22d3ee", 20, "#ecfeff"];
 
+/* Scale-dependent activity. Metro zoom: only cells at 10+ jobs per acre (the activity centers carry the story).
+   Mid zoom: cells at 1+ per acre, softer as streets and buildings appear. k scales it all when a tab fades the layer. */
+function activityOpacity(prop, k) {
+  const v = ["coalesce", ["get", prop], 0];
+  const f = (x) => Math.round(x * (k == null ? 1 : k) * 100) / 100;
+  return ["interpolate", ["linear"], ["zoom"],
+    9, ["case", [">=", v, 10], f(0.62), 0],
+    11, ["case", [">=", v, 10], f(0.66), [">=", v, 3], f(0.3), 0],
+    12.5, ["case", [">=", v, 3], f(0.6), f(0.34)],
+    14, ["case", [">=", v, 3], f(0.48), f(0.26)],
+    16, f(0.24),
+  ];
+}
 function addFill(id, source, color, extra) {
   if (map.getLayer(id)) return;
   map.addLayer(Object.assign({
@@ -330,10 +344,10 @@ function addOverlays() {
   }
   if (!map.getSource("activity")) {
     map.addSource("activity", { type: "geojson", data: empty(), attribution: "Census LODES WAC 2024" });
-    addFill("industrial", "activity", INDUSTRIAL_COLOR, { filter: [">=", ["get", "industrial_per_acre"], 1], paint: { "fill-color": INDUSTRIAL_COLOR, "fill-opacity": 0.55, "fill-antialias": false } });
-    addFill("office", "activity", OFFICE_COLOR, { filter: [">=", ["get", "office_per_acre"], 1], paint: { "fill-color": OFFICE_COLOR, "fill-opacity": 0.5, "fill-antialias": false } });
-    addFill("transport", "activity", TRANSPORT_COLOR, { filter: [">=", ["get", "transport_per_acre"], 1], paint: { "fill-color": TRANSPORT_COLOR, "fill-opacity": 0.7, "fill-antialias": false } });
-    addFill("activity", "activity", WARM, { filter: [">=", ["get", "public_per_acre"], 1], paint: { "fill-color": WARM, "fill-opacity": 0.88, "fill-antialias": false } });
+    addFill("industrial", "activity", INDUSTRIAL_COLOR, { filter: [">=", ["get", "industrial_per_acre"], 1], paint: { "fill-color": INDUSTRIAL_COLOR, "fill-opacity": activityOpacity("industrial_per_acre", 0.8), "fill-antialias": false } });
+    addFill("office", "activity", OFFICE_COLOR, { filter: [">=", ["get", "office_per_acre"], 1], paint: { "fill-color": OFFICE_COLOR, "fill-opacity": activityOpacity("office_per_acre", 0.8), "fill-antialias": false } });
+    addFill("transport", "activity", TRANSPORT_COLOR, { filter: [">=", ["get", "transport_per_acre"], 1], paint: { "fill-color": TRANSPORT_COLOR, "fill-opacity": activityOpacity("transport_per_acre", 1), "fill-antialias": false } });
+    addFill("activity", "activity", WARM, { filter: [">=", ["get", "public_per_acre"], 1], paint: { "fill-color": WARM, "fill-opacity": activityOpacity("public_per_acre", 1), "fill-antialias": false } });
     map.addLayer({
       id: "activity-3d",
       type: "fill-extrusion",
@@ -358,6 +372,44 @@ function addOverlays() {
     };
     map.on("click", "activity", explain);
     map.on("click", "activity-3d", explain);
+  }
+  if (!map.getSource("centers")) {
+    map.addSource("centers", { type: "geojson", data: empty(), attribution: "Census LODES 2024" });
+    const fade = (a) => ["interpolate", ["linear"], ["zoom"], 10.6, a, 11.8, 0];
+    map.addLayer({
+      id: "centers",
+      type: "circle",
+      source: "centers",
+      maxzoom: 12,
+      paint: {
+        "circle-radius": ["interpolate", ["linear"], ["zoom"],
+          8, ["interpolate", ["linear"], ["sqrt", ["coalesce", ["get", "jobs"], 0]], 150, 9, 380, 22],
+          11, ["interpolate", ["linear"], ["sqrt", ["coalesce", ["get", "jobs"], 0]], 150, 18, 380, 44]],
+        "circle-color": "rgba(251, 191, 36, 0.13)",
+        "circle-stroke-color": "#fbbf24",
+        "circle-stroke-width": 1.4,
+        "circle-opacity": fade(1),
+        "circle-stroke-opacity": fade(0.9),
+      },
+    });
+    map.addLayer({
+      id: "centers-label",
+      type: "symbol",
+      source: "centers",
+      maxzoom: 12,
+      layout: {
+        "text-field": ["format", ["get", "name"], { "font-scale": 1 }, "\n", {},
+          ["concat", "~", ["number-format", ["/", ["coalesce", ["get", "jobs"], 0], 1000], { "max-fraction-digits": 0 }], "k jobs (est.)"], { "font-scale": 0.78 }],
+        "text-size": ["interpolate", ["linear"], ["zoom"], 8, 12, 11, 15],
+        "text-font": ["Noto Sans Regular"],
+        "text-allow-overlap": true,
+        "text-padding": 4,
+      },
+      paint: { "text-color": "#fde7b0", "text-halo-color": "#111820", "text-halo-width": 1.6, "text-opacity": fade(1) },
+    });
+    map.on("click", "centers", onFeatureClick);
+    map.on("mouseenter", "centers", onPointer);
+    map.on("mouseleave", "centers", onPointer);
   }
   if (!map.getSource("crowd")) {
     map.addSource("crowd", { type: "geojson", data: empty() });
@@ -576,6 +628,8 @@ function addOverlays() {
       source: "hubs",
       paint: {
         "circle-radius": ["interpolate", ["linear"], ["zoom"], 8, 10, 12, 22],
+        "circle-opacity": ["interpolate", ["linear"], ["zoom"], 10.5, 0, 11.5, 1],
+        "circle-stroke-opacity": ["interpolate", ["linear"], ["zoom"], 10.5, 0, 11.5, 1],
         "circle-color": "rgba(103, 232, 249, 0.16)",
         "circle-stroke-color": "#67e8f9",
         "circle-stroke-width": 2,
@@ -591,7 +645,7 @@ function addOverlays() {
       type: "symbol",
       source: "labels",
       filter: ["==", ["get", "tier"], 1],
-      minzoom: 8,
+      minzoom: 11.2,
       layout: {
         "text-field": ["get", "name"],
         "text-size": ["interpolate", ["linear"], ["zoom"], 8, 13, 12, 17, 14, 19],
@@ -744,6 +798,7 @@ function setLayer(id, on) {
     population: ["population", "population-nodata"],
     landuse: ["landuse", "landuse-line"],
     venues: ["venues", "venue-names"],
+    activity: ["activity", "centers", "centers-label"],
   };
   for (const layerId of extra[id] || [id]) {
     if (map.getLayer(layerId)) map.setLayoutProperty(layerId, "visibility", on ? "visible" : "none");
@@ -1148,6 +1203,7 @@ async function poll() {
       loadStatic("labels", "data/labels.geojson"),
       loadStatic("shields", "data/shields.geojson"),
       loadStatic("hubs", "data/hubs.geojson"),
+      loadStatic("centers", "data/centers.geojson"),
     ]);
     scheduleHeavy();
     if (state.heavyReady) await loadHeavy();
