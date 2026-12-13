@@ -1,0 +1,7 @@
+{
+ "status": "pending",
+ "source": "MARTA",
+ "vintage": null,
+ "note": "Station-level boardings are not in a free feed yet. When a source is connected, fill stations as {\"Station Name\": weekday_boardings} and set status to ok.",
+ "stations": {}
+}
