@@ -320,3 +320,5 @@ body:not(.has-time) #when, body:not(.has-time) #m-time-btn { display: none !impo
 
 .when-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 #when-day { background: rgba(255,255,255,0.06); color: var(--ink); border: 1px solid rgba(255,255,255,0.14); border-radius: 8px; padding: 2px 6px; font-size: 12px; }
+
+.hrswrap{margin:2px 0 8px}.hrs{display:flex;align-items:flex-end;gap:2px;height:52px}.hrs i{flex:1;background:linear-gradient(#a23aa6,#5d2a8c);border-radius:2px 2px 0 0;min-height:2px;cursor:pointer}.hrs i.on{background:#ffd27a}.hrsx{display:flex;justify-content:space-between;font-size:10px;opacity:.65;margin-top:2px}
