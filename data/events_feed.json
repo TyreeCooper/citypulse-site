@@ -1,0 +1,7 @@
+{
+ "status": "pending",
+ "source": "SeatGeek",
+ "fetched_at": null,
+ "note": "Built server-side with the SeatGeek client id from the env. Each event: name, venue, lat, lon, datetime_local. Not connected yet.",
+ "events": []
+}
