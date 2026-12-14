@@ -147,13 +147,13 @@
 "cap": 16000,
 "cap_src": "Explore Georgia lists basketball capacity 16,000. Concert capacity is a different configuration. Not attendance. Ring size uses that capacity. It is not a live crowd.",
 "date_et": "2026-12-19",
-"start_utc": null,
-"time_known": false,
+"start_utc": "2026-12-20T00:00:00Z",
+"time_known": true,
 "date_tbd": null,
 "status": "scheduled",
-"source": "Wikipedia: 2026–27 Atlanta Hawks season",
+"source": "Wikipedia: 2026–27 Atlanta Hawks season; start time: ESPN public schedule",
 "source_url": "https://en.wikipedia.org/wiki/2026%E2%80%9327_Atlanta_Hawks_season",
-"note": "Tip-off time not listed in source; arrival/departure windows unknown."
+"note": "Start time from ESPN public schedule. Arrival and departure windows are estimates."
 },
 {
 "id": "nba-2026-12-20-sfa",
@@ -166,13 +166,13 @@
 "cap": 16000,
 "cap_src": "Explore Georgia lists basketball capacity 16,000. Concert capacity is a different configuration. Not attendance. Ring size uses that capacity. It is not a live crowd.",
 "date_et": "2026-12-20",
-"start_utc": null,
-"time_known": false,
+"start_utc": "2026-12-21T00:00:00Z",
+"time_known": true,
 "date_tbd": null,
 "status": "scheduled",
-"source": "Wikipedia: 2026–27 Atlanta Hawks season",
+"source": "Wikipedia: 2026–27 Atlanta Hawks season; start time: ESPN public schedule",
 "source_url": "https://en.wikipedia.org/wiki/2026%E2%80%9327_Atlanta_Hawks_season",
-"note": "Tip-off time not listed in source; arrival/departure windows unknown."
+"note": "Start time from ESPN public schedule. Arrival and departure windows are estimates."
 },
 {
 "id": "ncaab-2026-12-21-mcc",
@@ -261,13 +261,13 @@
 "cap": 16000,
 "cap_src": "Explore Georgia lists basketball capacity 16,000. Concert capacity is a different configuration. Not attendance. Ring size uses that capacity. It is not a live crowd.",
 "date_et": "2026-12-23",
-"start_utc": null,
-"time_known": false,
+"start_utc": "2026-12-24T00:00:00Z",
+"time_known": true,
 "date_tbd": null,
 "status": "scheduled",
-"source": "Wikipedia: 2026–27 Atlanta Hawks season",
+"source": "Wikipedia: 2026–27 Atlanta Hawks season; start time: ESPN public schedule",
 "source_url": "https://en.wikipedia.org/wiki/2026%E2%80%9327_Atlanta_Hawks_season",
-"note": "Tip-off time not listed in source; arrival/departure windows unknown."
+"note": "Start time from ESPN public schedule. Arrival and departure windows are estimates."
 },
 {
 "id": "nba-2026-12-26-sfa",
@@ -280,13 +280,13 @@
 "cap": 16000,
 "cap_src": "Explore Georgia lists basketball capacity 16,000. Concert capacity is a different configuration. Not attendance. Ring size uses that capacity. It is not a live crowd.",
 "date_et": "2026-12-26",
-"start_utc": null,
-"time_known": false,
+"start_utc": "2026-12-26T20:30:00Z",
+"time_known": true,
 "date_tbd": null,
 "status": "scheduled",
-"source": "Wikipedia: 2026–27 Atlanta Hawks season",
+"source": "Wikipedia: 2026–27 Atlanta Hawks season; start time: ESPN public schedule",
 "source_url": "https://en.wikipedia.org/wiki/2026%E2%80%9327_Atlanta_Hawks_season",
-"note": "Tip-off time not listed in source; arrival/departure windows unknown."
+"note": "Start time from ESPN public schedule. Arrival and departure windows are estimates."
 },
 {
 "id": "nfl-2026-12-26-mbs",
@@ -318,13 +318,13 @@
 "cap": 16000,
 "cap_src": "Explore Georgia lists basketball capacity 16,000. Concert capacity is a different configuration. Not attendance. Ring size uses that capacity. It is not a live crowd.",
 "date_et": "2026-12-29",
-"start_utc": null,
-"time_known": false,
+"start_utc": "2026-12-30T00:00:00Z",
+"time_known": true,
 "date_tbd": null,
 "status": "scheduled",
-"source": "Wikipedia: 2026–27 Atlanta Hawks season",
+"source": "Wikipedia: 2026–27 Atlanta Hawks season; start time: ESPN public schedule",
 "source_url": "https://en.wikipedia.org/wiki/2026%E2%80%9327_Atlanta_Hawks_season",
-"note": "Tip-off time not listed in source; arrival/departure windows unknown."
+"note": "Start time from ESPN public schedule. Arrival and departure windows are estimates."
 },
 {
 "id": "ncaab-2026-12-30-mcc",
@@ -432,13 +432,13 @@
 "cap": 16000,
 "cap_src": "Explore Georgia lists basketball capacity 16,000. Concert capacity is a different configuration. Not attendance. Ring size uses that capacity. It is not a live crowd.",
 "date_et": "2027-01-02",
-"start_utc": null,
-"time_known": false,
+"start_utc": "2027-01-03T00:30:00Z",
+"time_known": true,
 "date_tbd": null,
 "status": "scheduled",
-"source": "Wikipedia: 2026–27 Atlanta Hawks season",
+"source": "Wikipedia: 2026–27 Atlanta Hawks season; start time: ESPN public schedule",
 "source_url": "https://en.wikipedia.org/wiki/2026%E2%80%9327_Atlanta_Hawks_season",
-"note": "Tip-off time not listed in source; arrival/departure windows unknown."
+"note": "Start time from ESPN public schedule. Arrival and departure windows are estimates."
 },
 {
 "id": "ncaab-2027-01-02-gsu",
@@ -527,13 +527,13 @@
 "cap": 16000,
 "cap_src": "Explore Georgia lists basketball capacity 16,000. Concert capacity is a different configuration. Not attendance. Ring size uses that capacity. It is not a live crowd.",
 "date_et": "2027-01-07",
-"start_utc": null,
-"time_known": false,
+"start_utc": "2027-01-08T00:00:00Z",
+"time_known": true,
 "date_tbd": null,
 "status": "scheduled",
-"source": "Wikipedia: 2026–27 Atlanta Hawks season",
+"source": "Wikipedia: 2026–27 Atlanta Hawks season; start time: ESPN public schedule",
 "source_url": "https://en.wikipedia.org/wiki/2026%E2%80%9327_Atlanta_Hawks_season",
-"note": "Tip-off time not listed in source; arrival/departure windows unknown."
+"note": "Start time from ESPN public schedule. Arrival and departure windows are estimates."
 },
 {
 "id": "ncaab-2027-01-07-mcc",
@@ -603,13 +603,13 @@
 "cap": 16000,
 "cap_src": "Explore Georgia lists basketball capacity 16,000. Concert capacity is a different configuration. Not attendance. Ring size uses that capacity. It is not a live crowd.",
 "date_et": "2027-01-10",
-"start_utc": null,
-"time_known": false,
+"start_utc": "2027-01-10T20:00:00Z",
+"time_known": true,
 "date_tbd": null,
 "status": "scheduled",
-"source": "Wikipedia: 2026–27 Atlanta Hawks season",
+"source": "Wikipedia: 2026–27 Atlanta Hawks season; start time: ESPN public schedule",
 "source_url": "https://en.wikipedia.org/wiki/2026%E2%80%9327_Atlanta_Hawks_season",
-"note": "Tip-off time not listed in source; arrival/departure windows unknown."
+"note": "Start time from ESPN public schedule. Arrival and departure windows are estimates."
 },
 {
 "id": "ncaab-2027-01-10-mcc",
@@ -641,13 +641,13 @@
 "cap": 16000,
 "cap_src": "Explore Georgia lists basketball capacity 16,000. Concert capacity is a different configuration. Not attendance. Ring size uses that capacity. It is not a live crowd.",
 "date_et": "2027-01-13",
-"start_utc": null,
-"time_known": false,
+"start_utc": "2027-01-14T00:00:00Z",
+"time_known": true,
 "date_tbd": null,
 "status": "scheduled",
-"source": "Wikipedia: 2026–27 Atlanta Hawks season",
+"source": "Wikipedia: 2026–27 Atlanta Hawks season; start time: ESPN public schedule",
 "source_url": "https://en.wikipedia.org/wiki/2026%E2%80%9327_Atlanta_Hawks_season",
-"note": "Tip-off time not listed in source; arrival/departure windows unknown."
+"note": "Start time from ESPN public schedule. Arrival and departure windows are estimates."
 },
 {
 "id": "ncaab-2027-01-14-gsu",
@@ -679,13 +679,13 @@
 "cap": 16000,
 "cap_src": "Explore Georgia lists basketball capacity 16,000. Concert capacity is a different configuration. Not attendance. Ring size uses that capacity. It is not a live crowd.",
 "date_et": "2027-01-15",
-"start_utc": null,
-"time_known": false,
+"start_utc": "2027-01-16T00:00:00Z",
+"time_known": true,
 "date_tbd": null,
 "status": "scheduled",
-"source": "Wikipedia: 2026–27 Atlanta Hawks season",
+"source": "Wikipedia: 2026–27 Atlanta Hawks season; start time: ESPN public schedule",
 "source_url": "https://en.wikipedia.org/wiki/2026%E2%80%9327_Atlanta_Hawks_season",
-"note": "Tip-off time not listed in source; arrival/departure windows unknown."
+"note": "Start time from ESPN public schedule. Arrival and departure windows are estimates."
 },
 {
 "id": "nba-2027-01-18-sfa",
@@ -698,13 +698,13 @@
 "cap": 16000,
 "cap_src": "Explore Georgia lists basketball capacity 16,000. Concert capacity is a different configuration. Not attendance. Ring size uses that capacity. It is not a live crowd.",
 "date_et": "2027-01-18",
-"start_utc": null,
-"time_known": false,
+"start_utc": "2027-01-18T19:30:00Z",
+"time_known": true,
 "date_tbd": null,
 "status": "scheduled",
-"source": "Wikipedia: 2026–27 Atlanta Hawks season",
+"source": "Wikipedia: 2026–27 Atlanta Hawks season; start time: ESPN public schedule",
 "source_url": "https://en.wikipedia.org/wiki/2026%E2%80%9327_Atlanta_Hawks_season",
-"note": "Tip-off time not listed in source; arrival/departure windows unknown."
+"note": "Start time from ESPN public schedule. Arrival and departure windows are estimates."
 },
 {
 "id": "ncaab-2027-01-18-mcc",
@@ -755,13 +755,13 @@
 "cap": 16000,
 "cap_src": "Explore Georgia lists basketball capacity 16,000. Concert capacity is a different configuration. Not attendance. Ring size uses that capacity. It is not a live crowd.",
 "date_et": "2027-01-20",
-"start_utc": null,
-"time_known": false,
+"start_utc": "2027-01-21T00:00:00Z",
+"time_known": true,
 "date_tbd": null,
 "status": "scheduled",
-"source": "Wikipedia: 2026–27 Atlanta Hawks season",
+"source": "Wikipedia: 2026–27 Atlanta Hawks season; start time: ESPN public schedule",
 "source_url": "https://en.wikipedia.org/wiki/2026%E2%80%9327_Atlanta_Hawks_season",
-"note": "Tip-off time not listed in source; arrival/departure windows unknown."
+"note": "Start time from ESPN public schedule. Arrival and departure windows are estimates."
 },
 {
 "id": "ncaab-2027-01-20-gsu",
@@ -831,13 +831,13 @@
 "cap": 16000,
 "cap_src": "Explore Georgia lists basketball capacity 16,000. Concert capacity is a different configuration. Not attendance. Ring size uses that capacity. It is not a live crowd.",
 "date_et": "2027-01-22",
-"start_utc": null,
-"time_known": false,
+"start_utc": "2027-01-23T00:00:00Z",
+"time_known": true,
 "date_tbd": null,
 "status": "scheduled",
-"source": "Wikipedia: 2026–27 Atlanta Hawks season",
+"source": "Wikipedia: 2026–27 Atlanta Hawks season; start time: ESPN public schedule",
 "source_url": "https://en.wikipedia.org/wiki/2026%E2%80%9327_Atlanta_Hawks_season",
-"note": "Tip-off time not listed in source; arrival/departure windows unknown."
+"note": "Start time from ESPN public schedule. Arrival and departure windows are estimates."
 },
 {
 "id": "ncaab-2027-01-23-gsu",
@@ -945,13 +945,13 @@
 "cap": 16000,
 "cap_src": "Explore Georgia lists basketball capacity 16,000. Concert capacity is a different configuration. Not attendance. Ring size uses that capacity. It is not a live crowd.",
 "date_et": "2027-02-01",
-"start_utc": null,
-"time_known": false,
+"start_utc": "2027-02-02T00:00:00Z",
+"time_known": true,
 "date_tbd": null,
 "status": "scheduled",
-"source": "Wikipedia: 2026–27 Atlanta Hawks season",
+"source": "Wikipedia: 2026–27 Atlanta Hawks season; start time: ESPN public schedule",
 "source_url": "https://en.wikipedia.org/wiki/2026%E2%80%9327_Atlanta_Hawks_season",
-"note": "Tip-off time not listed in source; arrival/departure windows unknown."
+"note": "Start time from ESPN public schedule. Arrival and departure windows are estimates."
 },
 {
 "id": "ncaab-2027-02-03-mcc",
@@ -983,13 +983,13 @@
 "cap": 16000,
 "cap_src": "Explore Georgia lists basketball capacity 16,000. Concert capacity is a different configuration. Not attendance. Ring size uses that capacity. It is not a live crowd.",
 "date_et": "2027-02-05",
-"start_utc": null,
-"time_known": false,
+"start_utc": "2027-02-06T00:00:00Z",
+"time_known": true,
 "date_tbd": null,
 "status": "scheduled",
-"source": "Wikipedia: 2026–27 Atlanta Hawks season",
+"source": "Wikipedia: 2026–27 Atlanta Hawks season; start time: ESPN public schedule",
 "source_url": "https://en.wikipedia.org/wiki/2026%E2%80%9327_Atlanta_Hawks_season",
-"note": "Tip-off time not listed in source; arrival/departure windows unknown."
+"note": "Start time from ESPN public schedule. Arrival and departure windows are estimates."
 },
 {
 "id": "nba-2027-02-07-sfa",
@@ -1002,13 +1002,13 @@
 "cap": 16000,
 "cap_src": "Explore Georgia lists basketball capacity 16,000. Concert capacity is a different configuration. Not attendance. Ring size uses that capacity. It is not a live crowd.",
 "date_et": "2027-02-07",
-"start_utc": null,
-"time_known": false,
+"start_utc": "2027-02-07T20:00:00Z",
+"time_known": true,
 "date_tbd": null,
 "status": "scheduled",
-"source": "Wikipedia: 2026–27 Atlanta Hawks season",
+"source": "Wikipedia: 2026–27 Atlanta Hawks season; start time: ESPN public schedule",
 "source_url": "https://en.wikipedia.org/wiki/2026%E2%80%9327_Atlanta_Hawks_season",
-"note": "Tip-off time not listed in source; arrival/departure windows unknown."
+"note": "Start time from ESPN public schedule. Arrival and departure windows are estimates."
 },
 {
 "id": "nba-2027-02-08-sfa",
@@ -1021,13 +1021,13 @@
 "cap": 16000,
 "cap_src": "Explore Georgia lists basketball capacity 16,000. Concert capacity is a different configuration. Not attendance. Ring size uses that capacity. It is not a live crowd.",
 "date_et": "2027-02-08",
-"start_utc": null,
-"time_known": false,
+"start_utc": "2027-02-09T00:00:00Z",
+"time_known": true,
 "date_tbd": null,
 "status": "scheduled",
-"source": "Wikipedia: 2026–27 Atlanta Hawks season",
+"source": "Wikipedia: 2026–27 Atlanta Hawks season; start time: ESPN public schedule",
 "source_url": "https://en.wikipedia.org/wiki/2026%E2%80%9327_Atlanta_Hawks_season",
-"note": "Tip-off time not listed in source; arrival/departure windows unknown."
+"note": "Start time from ESPN public schedule. Arrival and departure windows are estimates."
 },
 {
 "id": "nba-2027-02-10-sfa",
@@ -1040,13 +1040,13 @@
 "cap": 16000,
 "cap_src": "Explore Georgia lists basketball capacity 16,000. Concert capacity is a different configuration. Not attendance. Ring size uses that capacity. It is not a live crowd.",
 "date_et": "2027-02-10",
-"start_utc": null,
-"time_known": false,
+"start_utc": "2027-02-11T00:00:00Z",
+"time_known": true,
 "date_tbd": null,
 "status": "scheduled",
-"source": "Wikipedia: 2026–27 Atlanta Hawks season",
+"source": "Wikipedia: 2026–27 Atlanta Hawks season; start time: ESPN public schedule",
 "source_url": "https://en.wikipedia.org/wiki/2026%E2%80%9327_Atlanta_Hawks_season",
-"note": "Tip-off time not listed in source; arrival/departure windows unknown."
+"note": "Start time from ESPN public schedule. Arrival and departure windows are estimates."
 },
 {
 "id": "ncaab-2027-02-11-ksu",
@@ -1097,13 +1097,13 @@
 "cap": 16000,
 "cap_src": "Explore Georgia lists basketball capacity 16,000. Concert capacity is a different configuration. Not attendance. Ring size uses that capacity. It is not a live crowd.",
 "date_et": "2027-02-12",
-"start_utc": null,
-"time_known": false,
+"start_utc": "2027-02-13T00:00:00Z",
+"time_known": true,
 "date_tbd": null,
 "status": "scheduled",
-"source": "Wikipedia: 2026–27 Atlanta Hawks season",
+"source": "Wikipedia: 2026–27 Atlanta Hawks season; start time: ESPN public schedule",
 "source_url": "https://en.wikipedia.org/wiki/2026%E2%80%9327_Atlanta_Hawks_season",
-"note": "Tip-off time not listed in source; arrival/departure windows unknown."
+"note": "Start time from ESPN public schedule. Arrival and departure windows are estimates."
 },
 {
 "id": "ncaab-2027-02-13-gsu",
@@ -1154,13 +1154,13 @@
 "cap": 16000,
 "cap_src": "Explore Georgia lists basketball capacity 16,000. Concert capacity is a different configuration. Not attendance. Ring size uses that capacity. It is not a live crowd.",
 "date_et": "2027-02-14",
-"start_utc": null,
-"time_known": false,
+"start_utc": "2027-02-14T18:00:00Z",
+"time_known": true,
 "date_tbd": null,
 "status": "scheduled",
-"source": "Wikipedia: 2026–27 Atlanta Hawks season",
+"source": "Wikipedia: 2026–27 Atlanta Hawks season; start time: ESPN public schedule",
 "source_url": "https://en.wikipedia.org/wiki/2026%E2%80%9327_Atlanta_Hawks_season",
-"note": "Tip-off time not listed in source; arrival/departure windows unknown."
+"note": "Start time from ESPN public schedule. Arrival and departure windows are estimates."
 },
 {
 "id": "nba-2027-02-16-sfa",
@@ -1173,13 +1173,13 @@
 "cap": 16000,
 "cap_src": "Explore Georgia lists basketball capacity 16,000. Concert capacity is a different configuration. Not attendance. Ring size uses that capacity. It is not a live crowd.",
 "date_et": "2027-02-16",
-"start_utc": null,
-"time_known": false,
+"start_utc": "2027-02-17T01:00:00Z",
+"time_known": true,
 "date_tbd": null,
 "status": "scheduled",
-"source": "Wikipedia: 2026–27 Atlanta Hawks season",
+"source": "Wikipedia: 2026–27 Atlanta Hawks season; start time: ESPN public schedule",
 "source_url": "https://en.wikipedia.org/wiki/2026%E2%80%9327_Atlanta_Hawks_season",
-"note": "Tip-off time not listed in source; arrival/departure windows unknown."
+"note": "Start time from ESPN public schedule. Arrival and departure windows are estimates."
 },
 {
 "id": "ncaab-2027-02-16-mcc",
