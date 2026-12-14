@@ -331,3 +331,14 @@ body:not(.has-time) #when, body:not(.has-time) #m-time-btn { display: none !impo
 @media (max-width: 800px) { #rel-banner { top: 104px; max-width: 92vw; font-size: 11.5px; padding: 5px 9px; } }
 .hrs { touch-action: none; }
 @media (pointer: coarse) { .hrs { height: 72px; gap: 1px; } .hrs i { min-height: 6px; } }
+
+/* v23 locate */
+#float #home svg { display: block; margin: auto; }
+#float #locate.locating { color: #38bdf8; animation: locpulse 1s ease-in-out infinite; }
+@keyframes locpulse { 50% { opacity: 0.45; } }
+#loc-toast { position: fixed; top: 176px; left: 50%; transform: translateX(-50%); z-index: 7; display: flex; gap: 10px; align-items: flex-start; max-width: min(560px, 64vw); background: rgba(13, 17, 23, 0.96); color: #e6edf3; border: 1px solid #38bdf8; border-radius: 10px; padding: 8px 8px 8px 12px; font-size: 13px; line-height: 1.4; box-shadow: 0 4px 16px rgba(0,0,0,.5); }
+#loc-toast.warn { border-color: #f59e0b; }
+#loc-toast.ok { border-color: #34d399; }
+#loc-toast[hidden] { display: none; }
+#loc-toast .x { flex: none; width: 28px; height: 28px; border: 0; border-radius: 6px; background: rgba(255,255,255,0.08); color: inherit; font-size: 18px; line-height: 1; cursor: pointer; }
+@media (max-width: 800px) { #loc-toast { top: 126px; max-width: 94vw; font-size: 12.5px; } }

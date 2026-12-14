@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>CityPulse ATL</title>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
-  <link rel="stylesheet" href="app.css?v=22" />
+  <link rel="stylesheet" href="app.css?v=23" />
 </head>
 <body>
   <div id="map"></div>
@@ -95,7 +95,8 @@
     <button type="button" id="zoom-out" title="Zoom out" aria-label="Zoom out">−</button>
     <button type="button" id="compass" title="Reset north" aria-label="Reset north">▲</button>
     <button type="button" id="dim" aria-pressed="false" title="Switch between 2D and 3D" aria-label="Switch between 2D and 3D">2D</button>
-    <button type="button" id="locate" title="Reset to metro overview" aria-label="Reset to the metro overview"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/><path d="M12 1.5v3.5M12 19v3.5M1.5 12H5M19 12h3.5"/></svg></button>
+    <button type="button" id="home" title="Reset to metro overview" aria-label="Reset to the metro overview"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/></svg></button>
+    <button type="button" id="locate" title="Show my location" aria-label="Show my location on the map"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/><path d="M12 1.5v3.5M12 19v3.5M1.5 12H5M19 12h3.5"/></svg></button>
     <button type="button" id="layers-btn" title="Layers" aria-label="Layers">☰</button>
     <button type="button" id="details-btn" title="Details" aria-label="Details" aria-pressed="false">i</button>
   </div>
@@ -155,6 +156,6 @@
       document.addEventListener("keydown", function (e) { if (e.key === "Escape") { closeAll(); b.classList.remove("m-search-open"); } });
     })();
   </script>
-  <script src="app.js?v=22"></script>
+  <script src="app.js?v=23"></script>
 </body>
 </html>

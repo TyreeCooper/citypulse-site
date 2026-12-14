@@ -954,6 +954,81 @@ function confDistrict(c, rkm) {
   return out;
 }
 
+
+/* ---------- v23: GPS "My location" (client-side only: nothing is stored, sent or logged) ---------- */
+const LOC_BOUNDS = { w: -85.45, e: -83.40, s: 33.00, n: 34.70 };
+function locToast(html, kind, sticky) {
+  let t = document.getElementById("loc-toast");
+  if (!t) {
+    t = document.createElement("div"); t.id = "loc-toast"; t.setAttribute("role", "status"); t.setAttribute("aria-live", "polite");
+    const x = document.createElement("button"); x.type = "button"; x.className = "x"; x.setAttribute("aria-label", "Dismiss"); x.textContent = "×"; x.addEventListener("click", () => { t.hidden = true; });
+    const m = document.createElement("div"); m.className = "m"; t.append(m, x); document.body.append(t);
+  }
+  t.className = kind || ""; t.hidden = false; t.querySelector(".m").textContent = html;
+  clearTimeout(state._locTimer); if (!sticky) state._locTimer = setTimeout(() => { t.hidden = true; }, 9000);
+}
+function locCircle(lng, lat, rM) {
+  const pts = []; const K = 111320 * Math.cos(lat * Math.PI / 180);
+  for (let i = 0; i <= 64; i++) { const a = i / 64 * 2 * Math.PI; pts.push([lng + Math.cos(a) * rM / K, lat + Math.sin(a) * rM / 110540]); }
+  return { type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [pts] } };
+}
+function locShowMe(lng, lat, acc) {
+  const dot = { type: "FeatureCollection", features: [{ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: [lng, lat] } }] };
+  const ring = { type: "FeatureCollection", features: acc ? [locCircle(lng, lat, Math.min(acc, 5000))] : [] };
+  if (!map.getSource("me")) {
+    map.addSource("me", { type: "geojson", data: dot }); map.addSource("me-acc", { type: "geojson", data: ring });
+    map.addLayer({ id: "me-acc", type: "fill", source: "me-acc", paint: { "fill-color": "#38bdf8", "fill-opacity": 0.13 } });
+    map.addLayer({ id: "me-acc-line", type: "line", source: "me-acc", paint: { "line-color": "#38bdf8", "line-width": 1.2, "line-opacity": 0.7 } });
+    map.addLayer({ id: "me-halo", type: "circle", source: "me", paint: { "circle-radius": 15, "circle-color": "#38bdf8", "circle-opacity": 0.28, "circle-pitch-alignment": "map" } });
+    map.addLayer({ id: "me-dot", type: "circle", source: "me", paint: { "circle-radius": 7, "circle-color": "#2563eb", "circle-stroke-color": "#ffffff", "circle-stroke-width": 2.5 } });
+    map.addLayer({ id: "me-label", type: "symbol", source: "me", layout: { "text-field": "You are here", "text-font": ["Noto Sans Regular"], "text-size": 12, "text-offset": [0, 1.5], "text-anchor": "top", "text-allow-overlap": true }, paint: { "text-color": "#e0f2fe", "text-halo-color": "#0d1117", "text-halo-width": 1.6 } });
+  } else { map.getSource("me").setData(dot); map.getSource("me-acc").setData(ring); }
+}
+function locNearestHex(lng, lat) {
+  if (!state.drawGeo) return null;
+  if (!state._hexCen) state._hexCen = state.drawGeo.features.map((f) => { const r = f.geometry.coordinates[0]; let x = 0, y = 0; for (let k = 0; k < r.length - 1; k++) { x += r[k][0]; y += r[k][1]; } return [x / (r.length - 1), y / (r.length - 1), f]; });
+  let best = null, bd = 1e9; for (const c of state._hexCen) { const d = kmBetween(lng, lat, c[0], c[1]); if (d < bd) { bd = d; best = c[2]; } }
+  return bd <= 0.6 ? best : null;
+}
+async function locOnFix(pos) {
+  const lng = pos.coords.longitude, lat = pos.coords.latitude, acc = pos.coords.accuracy || 0;
+  const inBox = lng >= LOC_BOUNDS.w && lng <= LOC_BOUNDS.e && lat >= LOC_BOUNDS.s && lat <= LOC_BOUNDS.n;
+  if (!inBox) { locToast("You're outside the 21-county Atlanta metro this map covers, so there's nothing to show at your location. Your location was not saved or sent anywhere.", "warn", false); return; }
+  locShowMe(lng, lat, acc);
+  map.flyTo({ center: [lng, lat], zoom: acc > 2000 ? 11.5 : acc > 300 ? 13 : 14.6, pitch: 0, bearing: 0, duration: 1400 });
+  const ok = await ensureConf().catch(() => false);
+  // jump the clock to now (Eastern) so the readout means "here, right now"
+  const h = etHourNow(); const dayTypeNow = todayType();
+  const daySel = document.getElementById("when-day"); if (daySel && daySel.value !== dayTypeNow) { daySel.value = dayTypeNow; daySel.dispatchEvent(new Event("change")); }
+  const sl = document.querySelector("#when input[type=range]"); state.scheduleHour = h; if (sl) { sl.value = h; sl.dispatchEvent(new Event("input")); }
+  try { applyTime(); } catch (err) {}
+  const d = districtAt(lng, lat); const dn = d ? d.properties.name : null;
+  const hex = ok ? locNearestHex(lng, lat) : null;
+  if (!hex) { locToast((dn ? "You're in " + dn + ". " : "") + "No mapped activity sources at your exact spot (unknown, not zero)." + (acc > 150 ? " Accuracy ±" + Math.round(acc) + " m." : ""), "", false); return; }
+  const dt = dayTypeNow; const ev = ((state.evH || [])[h] || {})[hex.properties.i];
+  const r = ccHex(state.conf, hex.properties.i, hex.properties, ccCtx(state.timeCurves, h, dt), { res: !!state.includeRes, ev });
+  const n = r.tot >= 100 ? Math.round(r.tot / 10) * 10 : Math.round(r.tot);
+  locToast("You're in " + (dn || "this part of the metro") + " — ≈" + fmtN(n) + " people-equivalent here now (estimate)." + (acc > 150 ? " Location accuracy ±" + Math.round(acc) + " m, so the hex may be a neighbor." : "") + " Your location stays in this browser.", "ok", true);
+  try { openConf(hex.properties, { lng, lat }); } catch (err) {}
+}
+function locError(err) {
+  const c = err && err.code;
+  if (c === 1) locToast("Location is blocked for this site. Allow it in your browser's site settings (the lock icon by the address), then tap Locate again.", "warn", false);
+  else if (c === 3) locToast("Couldn't get a location fix in time. Try again, ideally outdoors or with Wi-Fi on.", "warn", false);
+  else locToast("Your device couldn't determine a location right now. Check that location services are on and try again.", "warn", false);
+}
+function locateMe() {
+  const b = document.getElementById("locate");
+  if (!navigator.geolocation) { locToast("This browser can't share a location. Try a current Chrome, Safari or Firefox.", "warn", false); return; }
+  if (window.isSecureContext === false) { locToast("Location only works on secure (https) pages.", "warn", false); return; }
+  if (state._locating) return; state._locating = true; b.classList.add("locating"); b.setAttribute("aria-busy", "true");
+  locToast("Finding your location… allow it if your browser asks.", "", true);
+  navigator.geolocation.getCurrentPosition(
+    (pos) => { state._locating = false; b.classList.remove("locating"); b.removeAttribute("aria-busy"); locOnFix(pos).catch(() => locToast("Something went wrong showing your location. Try again.", "warn", false)); },
+    (err) => { state._locating = false; b.classList.remove("locating"); b.removeAttribute("aria-busy"); locError(err); },
+    { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 });
+}
+
 function openDest(p, coords) {
   const c = p.c; const cat = DEST_CATS[c] || { label: "Place" };
   const has = p.d != null && p.d !== "" && p.d !== "null";
@@ -1853,7 +1928,8 @@ document.getElementById("dim").addEventListener("click", () => {
 document.getElementById("zoom-in").addEventListener("click", () => map.zoomIn());
 document.getElementById("zoom-out").addEventListener("click", () => map.zoomOut());
 document.getElementById("compass").addEventListener("click", () => map.easeTo({ bearing: 0, pitch: state.threeD ? 45 : 0, duration: 400 }));
-document.getElementById("locate").addEventListener("click", () => {
+document.getElementById("locate").addEventListener("click", locateMe);
+document.getElementById("home").addEventListener("click", () => {
   state.threeD = false;
   fly("metro");
   syncDimension();
