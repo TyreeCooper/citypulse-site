@@ -77,7 +77,7 @@ const MODE_SPEC = {
   events: { full: ["events", "aoi_2", "aoi_b", "d_a"], context: ["draw", "routes"], primary: "events" },
   weather: { full: ["radar", "gauges", "road_weather"], context: ["draw"], primary: "radar" },
   airport: { full: ["transport", "routes"], context: ["draw"], primary: "transport" },
-  movement: { full: ["flows", "schedule", "vehicles", "routes"], context: ["draw"], primary: "flows" },
+  movement: { full: ["routes"], context: ["draw"], primary: "flows" },
 };
 const MODES = Object.fromEntries(Object.entries(MODE_SPEC).map(([k, v]) => [k, v.full.concat(v.context)]));
 const TIME_MODES = new Set(["transit", "movement", "all", "aoi", "places", "work", "events"]);
@@ -372,8 +372,8 @@ const STATIC_SOURCES = [
   ["malls, attractions, parks", "OpenStreetMap, Geofabrik Georgia extract 13 Dec 2026"],
   ["rail stations", "MARTA weekday GTFS schedule"],
   ["site registry", "2,2xx records · OSHA ITA 2024 (250+ employees), CMS POS Q1 2025, IPEDS 2023, MARTA GTFS, published venue listings, OSM 13 Dec 2026"],
-  ["station boardings", "unknown · integration ready (data/ridership.json)"],
-  ["event listings", "unknown · SeatGeek integration ready (data/events_feed.json)"],
+  ["station boardings", "not connected (no free per-station feed)"],
+  ["event listings", "schedules: Wikipedia + ESPN public times; ticketing feeds not connected"],
 ];
 function fmtN(n) { return Number(n).toLocaleString("en-US"); }
 function asArr(v) { if (Array.isArray(v)) return v; if (typeof v === "string" && v.charAt(0) === "[") { try { return JSON.parse(v); } catch (err) { return []; } } return []; }
@@ -479,6 +479,7 @@ function addPeopleLayers() {
   if (!state.peopleClick) {
     state.peopleClick = true;
     map.on("click", (event) => {
+      if (window.__pmClick && window.__pmClick(event)) return;
       const tp = window.matchMedia && matchMedia("(pointer: coarse)").matches ? 12 : 7;
       const box = [[event.point.x - tp, event.point.y - tp], [event.point.x + tp, event.point.y + tp]];
       const z = map.getZoom();
@@ -2269,7 +2270,7 @@ function badgeFor(layer) {
 function paintLayerBadges(layers) {
   for (const [id] of TOGGLES) {
     const badge = document.querySelector(`.badge[data-for="${id}"]`);
-    if (badge) badge.textContent = STATIC_BADGES[id] || badgeFor(layers[id]);
+    if (badge) { const v = STATIC_BADGES[id] || badgeFor(layers[id]); const t = v !== "unknown" ? v : (layers[id] ? "offline" : "\u2014"); badge.textContent = t; badge.title = t === "offline" ? "Live feed not connected" : t === "\u2014" ? "No status reported for this layer" : v; }
   }
 }
 
@@ -2376,8 +2377,10 @@ function scheduleHeavy() {
 async function poll() {
   let snapshot;
   try {
+    if (state.noSnap === undefined) state.noSnap = /github\.io$|^localhost$|^127\./.test(location.hostname);
+    if (state.noSnap) throw new Error("static");
     const response = await fetch(asset("api/snapshot"));
-    if (!response.ok) throw new Error(String(response.status));
+    if (!response.ok) { if (response.status === 404) state.noSnap = true; throw new Error(String(response.status)); }
     snapshot = await response.json();
     state.liveOffline = false;
   } catch (err) {
@@ -2576,7 +2579,7 @@ function renderPanels(layers) {
     name.textContent = key.replaceAll("_", " ");
     const status = document.createElement("td");
     const when = layer.updated_at || layer.fetched_at;
-    status.textContent = `${layer.stale ? "stale" : layer.status}${when ? " · " + when.slice(0, 16).replace("T", " ") + "Z" : ""}`;
+    { const st = layer.stale ? "stale" : layer.status === "unknown" ? "offline" : layer.status; const dt = when && !isNaN(Date.parse(when)) ? new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(when)) + " ET" : (when === "baked" ? "built in" : ""); status.textContent = st + (dt ? " · " + dt : ""); }
     row.append(name, status);
     body.append(row);
   }
@@ -2895,7 +2898,7 @@ function renderLegend() {
     flows: () => legendBlock("Commuter flows", "Home-to-work tract pairs across 21 counties, annual typical weekday, estimate. Width is commuters. Each outer county keeps at least its top 35 flows.", [["#67e8f9", "Flow", 2]], vintages.lodes || "LODES 2024"),
     schedule: () => legendBlock("Weekday scheduled stops", "Cyan dots sized by scheduled stop-events in the hour on the slider. Published GTFS, not boardings.", [["#67e8f9", "Larger dot, more stop-events"]], vintages.gtfs || "MARTA weekday GTFS"),
     venues: () => legendBlock("Venues", "Yellow rings sized by published seating. Unknown capacity stays a small ring. Not attendance.", [["#fbbf24", "Published capacity"]], "Cited on each place"),
-    radar: () => legendBlock("Weather", "Radar, stream gauges and road weather appear when the live feed is connected. Live feeds: coming soon.", [[null, "Not connected"]], "RainViewer, USGS, GDOT"),
+    radar: () => legendBlock("Weather", "Radar: RainViewer composite, latest frame (about 10 min behind). Stream gauges and road weather are not connected.", [["#38bdf8", "Precipitation (radar)"]], "RainViewer"),
   };
   const mode = MODE_SPEC[state.mode] || MODE_SPEC.all;
   const shown = Object.keys(blocks).filter((id) => (id === "dest" ? destOn.length > 0 : id === "aoi" ? aoiOn.length > 0 : layerOn(id) && !dim.has(id)) && !(id === "radar" && state.mode !== "weather"));
@@ -2942,7 +2945,7 @@ function buildToggles() {
     name.textContent = label;
     const badge = document.createElement("span");
     badge.className = "badge";
-    badge.textContent = "unknown";
+    badge.textContent = "not connected";
     badge.title = note;
     const input = document.createElement("input");
     input.type = "checkbox";
@@ -3223,4 +3226,280 @@ document.addEventListener("keydown", (event) => {
   }
   window.addEventListener("resize", function () { if (AI.on && (AI.tab === "now" || AI.tab === "day")) render(); });
   window.__atlintl = { toggle: toggle, state: AI };
+})();
+
+
+/* ===== CityPulse Predict: Movement view (v28). People about to leave, next 3 h, 15-min bins. Estimates only. ===== */
+(function () {
+  "use strict";
+  var PM = { on: false, data: null, anchor: null, sel: null, open: false, info: false, off: {}, err: null, hz: 6 };
+  var SRC = "data/predict/outflow.json";
+  var fmtT = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" });
+  var fmtD = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", hour: "numeric", minute: "2-digit" });
+  var SYM = { industrial: "triangle", hospital: "cross", airport_staff: "square", intl: "plane", nightlife: "circle", event: "star" };
+  function h(tag, cls, html) { var e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function N(x) { return x == null ? "unknown" : Math.round(x).toLocaleString("en-US"); }
+  function binTime(j) { return new Date(Date.parse(PM.data.meta.t0) + j * 900000); }
+  function nowBin() { return Math.floor((Date.now() - Date.parse(PM.data.meta.t0)) / 900000); }
+  function expired() { return Date.now() > Date.parse(PM.data.meta.valid_until) - 3 * 3600000; }
+  function stale() { return Date.now() > Date.parse(PM.data.meta.stale_after); }
+  function streams() { return PM.data.meta.streams; }
+  /* sum one zone/stream over [a, b) bins -> {lo,b,hi,unknown} ; unknown bins are never counted as zero */
+  function sumZ(zi, st, a, b) {
+    var s = (PM.data.series[zi] || {})[st]; var r = { lo: 0, b: 0, hi: 0, unk: false };
+    var z = PM.data.zones[zi]; if (z.unknown_bins && st === "intl") for (var u = 0; u < z.unknown_bins.length; u++) if (z.unknown_bins[u] >= a && z.unknown_bins[u] < b) r.unk = true;
+    if (!s) return r;
+    for (var i = 0; i < s.length; i++) { var j = s[i][0]; if (j >= a && j < b) { r.lo += s[i][1]; r.b += s[i][2]; r.hi += s[i][3]; } }
+    return r;
+  }
+  function zoneSum(zi, a, b) {
+    var t = { lo: 0, b: 0, hi: 0, unk: false, by: {}, dom: null, pr: 0 }, best = -1;
+    var ps = PM.data.meta.potential_rideshare_share;
+    Object.keys(streams()).forEach(function (st) {
+      if (PM.off[st]) return; var r = sumZ(zi, st, a, b); if (r.unk) t.unk = true;
+      if (r.b > 0 || r.hi > 0) { t.by[st] = r; t.lo += r.lo; t.b += r.b; t.hi += r.hi; t.pr += r.b * (ps[st] ? ps[st][1] : 0); if (r.b > best) { best = r.b; t.dom = st; } }
+    });
+    return t;
+  }
+  /* place status from its own 15-min curve around the anchor: Active (releasing now), Imminent (peak within 30 min), Developing (peak 30-120 min out), Residual (peak just passed), Inactive */
+  function status(zi, a) {
+    var cur = zoneSum(zi, a, a + 1).b, prev = zoneSum(zi, Math.max(0, a - 2), a).b, pk = 0, pj = -1;
+    for (var j = a; j < a + 8; j++) { var v = zoneSum(zi, j, j + 1).b; if (v > pk) { pk = v; pj = j; } }
+    var thr = Math.max(5, pk * 0.5);
+    if (cur >= thr && cur >= pk * 0.8) return "Active";
+    if (pj >= 0 && pk >= 5 && pj - a <= 2) return "Imminent";
+    if (pj >= 0 && pk >= 5) return "Developing";
+    if (prev >= 5) return "Residual";
+    return "Inactive";
+  }
+  function bucket(v) { var br = PM.data.meta.scale_breaks_3h, k = 0; for (var i = 0; i < br.length; i++) if (v >= br[i]) k = i + 1; return k; }
+  /* ---------- icons (distinct symbol per stream) ---------- */
+  function icon(shape, color, gray) {
+    var S = 48, c = document.createElement("canvas"); c.width = c.height = S; var x = c.getContext("2d");
+    x.fillStyle = gray ? "#6b7280" : color; x.strokeStyle = "rgba(10,14,22,0.95)"; x.lineWidth = 4; x.beginPath();
+    var m = S / 2, r = 18;
+    if (shape === "triangle") { x.moveTo(m, m - r); x.lineTo(m + r, m + r * 0.8); x.lineTo(m - r, m + r * 0.8); x.closePath(); }
+    else if (shape === "square") { x.rect(m - r * 0.8, m - r * 0.8, r * 1.6, r * 1.6); }
+    else if (shape === "cross") { var w = r * 0.55; x.moveTo(m - w, m - r); x.lineTo(m + w, m - r); x.lineTo(m + w, m - w); x.lineTo(m + r, m - w); x.lineTo(m + r, m + w); x.lineTo(m + w, m + w); x.lineTo(m + w, m + r); x.lineTo(m - w, m + r); x.lineTo(m - w, m + w); x.lineTo(m - r, m + w); x.lineTo(m - r, m - w); x.lineTo(m - w, m - w); x.closePath(); }
+    else if (shape === "plane") { x.moveTo(m, m - r); x.lineTo(m + 4, m - 4); x.lineTo(m + r, m + 2); x.lineTo(m + r, m + 7); x.lineTo(m + 4, m + 4); x.lineTo(m + 3, m + 13); x.lineTo(m + 8, m + r); x.lineTo(m - 8, m + r); x.lineTo(m - 3, m + 13); x.lineTo(m - 4, m + 4); x.lineTo(m - r, m + 7); x.lineTo(m - r, m + 2); x.lineTo(m - 4, m - 4); x.closePath(); }
+    else if (shape === "star") { for (var i = 0; i < 10; i++) { var a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.45 : r; x.lineTo(m + rr * Math.cos(a), m + rr * Math.sin(a)); } x.closePath(); }
+    else { x.arc(m, m, r * 0.85, 0, Math.PI * 2); }
+    x.stroke(); x.fill();
+    return x.getImageData(0, 0, S, S);
+  }
+  function addIcons() {
+    Object.keys(SYM).forEach(function (st) {
+      var col = (streams()[st] || {}).color || "#ccc";
+      if (!map.hasImage("pm-" + st)) map.addImage("pm-" + st, icon(SYM[st], col, false), { pixelRatio: 2 });
+      if (!map.hasImage("pm-" + st + "-u")) map.addImage("pm-" + st + "-u", icon(SYM[st], col, true), { pixelRatio: 2 });
+    });
+  }
+  function ensureLayers() {
+    if (!PM.data) return false;
+    try { return ensureLayers2(); } catch (e) { map.once("idle", render); return false; }
+  }
+  function ensureLayers2() {
+    addIcons();
+    if (!map.getSource("pm-zones")) map.addSource("pm-zones", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+    if (!map.getLayer("pm-halo")) map.addLayer({ id: "pm-halo", type: "circle", source: "pm-zones", filter: ["any", [">=", ["get", "k"], 1], [">=", ["zoom"], 9.8]], layout: { visibility: "none" },
+      paint: { "circle-radius": ["interpolate", ["linear"], ["get", "k"], 0, 7, 1, 10, 2, 15, 3, 21, 4, 28, 5, 36], "circle-color": ["get", "col"], "circle-opacity": ["case", ["get", "u"], 0.12, 0.2], "circle-stroke-width": 1, "circle-stroke-color": ["get", "col"], "circle-stroke-opacity": 0.55 } });
+    if (!map.getLayer("pm-sym")) map.addLayer({ id: "pm-sym", type: "symbol", source: "pm-zones", filter: ["any", [">=", ["get", "k"], 1], [">=", ["zoom"], 9.8]], layout: { visibility: "none", "icon-image": ["get", "ic"], "icon-allow-overlap": true, "icon-ignore-placement": true,
+      "icon-size": ["interpolate", ["linear"], ["get", "k"], 0, 0.42, 5, 0.8], "symbol-sort-key": ["-", 0, ["get", "v"]],
+      "text-field": ["step", ["zoom"], ["case", [">=", ["get", "k"], 4], ["get", "lab"], ""], 10.5, ["case", [">=", ["get", "k"], 2], ["get", "lab"], ""], 12, ["get", "lab"]],
+      "text-font": ["Noto Sans Regular"], "text-size": 11, "text-offset": [0, 1.5], "text-anchor": "top", "text-optional": true },
+      paint: { "text-color": "#e5e7eb", "text-halo-color": "rgba(8,12,20,0.9)", "text-halo-width": 1.4 } });
+    return true;
+  }
+  function setVis(v) { ["pm-halo", "pm-sym"].forEach(function (id) { if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", v ? "visible" : "none"); }); }
+  function render() {
+    if (!PM.data || !ensureLayers()) return;
+    var a = PM.anchor, b = a + 12, feats = [];
+    PM.data.zones.forEach(function (z, i) {
+      var t = zoneSum(i, a, b);
+      if (!(t.b >= 1 || t.unk)) return;
+      var gray = t.unk && t.b < 1 || expired();
+      var col = gray ? "#6b7280" : (streams()[t.dom] || {}).color || "#9ca3af";
+      var short = z.name.split(":")[0].split(" / ")[0];
+      feats.push({ type: "Feature", geometry: { type: "Point", coordinates: [z.lon, z.lat] }, properties: { i: i, v: t.b, k: bucket(t.b), u: !!gray, col: col, ic: "pm-" + (t.dom || (z.kind === "intl" ? "intl" : "industrial")) + (gray ? "-u" : ""), lab: short + " ≈" + N(t.b) } });
+    });
+    map.getSource("pm-zones").setData({ type: "FeatureCollection", features: feats });
+    setVis(PM.on);
+    panel();
+  }
+  /* ---------- panel ---------- */
+  var P;
+  function conf(st) { return (streams()[st] || {}).confidence || "unknown"; }
+  function rng(r) { return "≈" + N(r.b) + " <span class=pm-rng>(" + N(r.lo) + "–" + N(r.hi) + ")</span>"; }
+  function ranked(a, len) {
+    var out = [];
+    PM.data.zones.forEach(function (z, i) { var t = zoneSum(i, a, a + len); if (t.b >= 5 && t.dom) out.push({ i: i, st: t.dom, r: t }); });
+    out.sort(function (x, y) { return y.r.b - x.r.b; });
+    return out;
+  }
+  function peakIn(zi, st, a, b) { var s = (PM.data.series[zi] || {})[st] || [], best = null; s.forEach(function (x) { if (x[0] >= a && x[0] < b && (!best || x[2] > best[2])) best = x; }); return best; }
+  function panel() {
+    if (!P) build();
+    P.hidden = !PM.on; if (!PM.on) return;
+    var m = PM.data.meta, a = PM.anchor;
+    var head = P.querySelector(".pm-when"); head.textContent = "Next 3 h from " + fmtD.format(binTime(a)) + " ET";
+    P.querySelector("#pm-range").value = a;
+    var ban = P.querySelector(".pm-ban");
+    ban.innerHTML = expired() ? "<b>Forecast expired.</b> Shown gray: unknown, not zero." : (stale() ? "<b>Stale:</b> built " + esc(fmtD.format(new Date(m.generated_at))) + " ET." : "Estimates, not live counts. Built " + esc(fmtD.format(new Date(m.generated_at))) + " ET.");
+    var body = P.querySelector(".pm-body");
+    if (PM.sel != null) { body.innerHTML = detail(PM.sel); return; }
+    var top = ranked(a, PM.hz).slice(0, 7);
+    var html = '<div class="pm-h">Departure radar · people starting to leave</div><div class="pm-hz">' + [[1, "15 min"], [2, "30 min"], [4, "60 min"], [8, "2 h"]].map(function (x) { return '<button type="button" data-hz="' + x[0] + '" class="' + (PM.hz === x[0] ? "on" : "") + '">' + x[1] + "</button>"; }).join("") + "</div>";
+    if (!top.length) html += '<p class="pm-mute">No modeled releases in this window. Unmodeled streams (concerts, conventions, offices) are unknown, not zero.</p>';
+    html += '<ol class="pm-list">' + top.map(function (x) {
+      var z = PM.data.zones[x.i], pk = peakIn(x.i, x.st, a, a + PM.hz), stt = status(x.i, a);
+      return '<li data-i="' + x.i + '"><span class="pm-dot" style="background:' + streams()[x.st].color + '"></span><div><b>' + esc(z.name.split(":")[0]) + '</b> <span class="pm-st st-' + stt.toLowerCase() + '">' + stt + '</span><br><span class=pm-mute>' + 'mostly ' + esc(streams()[x.st].label.split(':')[0].toLowerCase()) + (pk ? " · peak " + fmtT.format(binTime(pk[0])) : "") + '</span></div><div class="pm-num">' + rng(x.r) + '<br><span class="pm-conf">' + esc(conf(x.st)) + '</span></div></li>';
+    }).join("") + "</ol>";
+    html += '<p class="pm-mute pm-small">People starting to leave (estimate). People leaving are not rides. Status: Imminent = peak within 30 min, Developing = 30 min–2 h, Active = releasing now, Residual = just passed. ' + esc(m.economics_label) + '.</p>';
+    body.innerHTML = html;
+  }
+  function bars(zi) {
+    var a = PM.anchor, mx = 1, cols = [];
+    for (var j = a; j < a + 12; j++) { var segs = [], tot = 0; Object.keys(streams()).forEach(function (st) { if (PM.off[st]) return; var r = sumZ(zi, st, j, j + 1); if (r.b > 0) { segs.push([st, r.b]); tot += r.b; } }); cols.push({ j: j, segs: segs, tot: tot, unk: sumZ(zi, "intl", j, j + 1).unk }); if (tot > mx) mx = tot; }
+    return '<div class="pm-bars">' + cols.map(function (c) {
+      return '<div class="pm-col" title="' + fmtT.format(binTime(c.j)) + ' ET: ≈' + N(c.tot) + '">' + (c.unk ? '<i class="pm-unk"></i>' : "") + c.segs.map(function (s) { return '<i style="height:' + Math.max(2, 64 * s[1] / mx) + 'px;background:' + streams()[s[0]].color + '"></i>'; }).join("") + "</div>";
+    }).join("") + '</div><div class="pm-axis"><span>' + fmtT.format(binTime(a)) + '</span><span>+90m</span><span>+3h</span></div>';
+  }
+  function detail(zi) {
+    var z = PM.data.zones[zi], a = PM.anchor, t = zoneSum(zi, a, a + 12), m = PM.data.meta, ps = m.potential_rideshare_share;
+    var s = '<button class="pm-back" type="button">‹ Back</button><div class="pm-h">' + esc(z.name) + '</div>';
+    s += '<div class="pm-kpis"><div><span>Movement (people leaving, 3 h)</span><b>' + (t.unk && t.b < 1 ? "unknown" : rng(t)) + '</b></div><div><span>Rideshare potential (hypothetical, uncalibrated)</span><b>≈' + N(t.pr) + '</b></div><div><span>Status now</span><b>' + status(zi, a) + '</b></div><div><span>Driver economics</span><b class="pm-mute">uncalibrated: movement opportunity only</b></div></div>';
+    s += bars(zi);
+    s += '<div class="pm-h2">By stream</div><table class="pm-tab">' + Object.keys(t.by).map(function (st) { var r = t.by[st], pk = peakIn(zi, st, a, a + 12); return "<tr><td><span class=pm-dot style=\"background:" + streams()[st].color + "\"></span>" + esc(streams()[st].label) + '<br><span class="pm-mute">' + (pk ? "peak " + fmtT.format(binTime(pk[0])) + " ET · " : "") + "confidence " + esc(conf(st)) + " · ride-need share " + (ps[st] ? Math.round(ps[st][0] * 100) + "–" + Math.round(ps[st][2] * 100) + "%" : "unknown") + "</span></td><td>" + rng(r) + "</td></tr>"; }).join("") + "</table>";
+    if (t.unk) s += '<p class="pm-warn">Part of this window has no comparable history: unknown, not zero.</p>';
+    var c = z.cohort || {}, ck = Object.keys(c);
+    if (ck.length) s += '<div class="pm-h2">Headcount behind it (not movement)</div><p class="pm-mute">' + ck.map(function (k) { return esc(k.replace(/_/g, " ")) + ": " + N(c[k]) + (/venues|seats|pax/.test(k) ? "" : " jobs (LODES 2024, annual)"); }).join(" · ") + "</p>";
+    if (z.rail) s += '<p class="pm-mute">Nearest rail: ' + esc(z.rail.station) + " (" + z.rail.km + " km). Last scheduled train ≈ " + esc(z.rail.last.weekday || "?") + " weekdays, " + esc(z.rail.last.saturday || "?") + " Sat (MARTA GTFS schedule; arrivals, not riders). After that, rail is not an option.</p>";
+    (z.notes || []).forEach(function (n) { s += '<p class="pm-mute pm-small">' + esc(n) + "</p>"; });
+    s += '<details class="pm-src"><summary>Sources and assumptions</summary><ul>' + Object.keys(t.by).map(function (st) { return "<li><b>" + esc(streams()[st].label) + ":</b> " + streams()[st].sources.map(esc).join("; ") + "</li>"; }).join("") + "<li>Release timing: 0–60 min after shift end; bar close −60…+45 min; game end −30…+45 min (scenarios). Low/high = attendance and timing scenarios, not statistical intervals.</li><li>Model " + esc(m.model_version) + ", forecast " + esc(m.forecast_id) + ", valid until " + esc(fmtD.format(new Date(m.valid_until))) + " ET.</li></ul></details>";
+    return s;
+  }
+  function build() {
+    P = h("aside", "pm-panel glass"); P.id = "pm-panel"; P.hidden = true;
+    P.innerHTML = '<div class="pm-top"><button type="button" class="pm-fold" aria-label="Collapse or expand Movement panel"><b>Movement</b> <span class="pm-sub">people about to leave</span></button><button type="button" class="pm-i" aria-label="How this works">i</button></div>' +
+      '<div class="pm-tag">movement opportunity only · estimates</div>' +
+      '<div class="pm-method" hidden></div>' +
+      '<div class="pm-ctl"><span class="pm-when"></span><div class="pm-row"><button type="button" class="pm-now">Now</button><input id="pm-range" type="range" min="0" step="1" aria-label="Forecast start time, 15-minute steps"></div></div>' +
+      '<div class="pm-chips"></div><div class="pm-ban pm-mute pm-small"></div><div class="pm-body"></div>';
+    document.body.appendChild(P);
+    var m = PM.data.meta;
+    P.querySelector(".pm-method").innerHTML = "<p>Each symbol is an area or venue. Size = people <b>starting to leave</b> in the next 3 hours, on one fixed scale (" + m.scale_breaks_3h.join(" / ") + "). Symbol = main reason: ▲ shift let-out, ✚ hospital shift change, ■ airport staff, ✈ international arrivals out of customs, ● bar/club let-out, ★ game let-out. Gray = unknown.</p><p>Headcount, movement, potential rideshare and driver earnings are separate numbers. Earnings are not calibrated yet, so this is a movement opportunity only, not a promise of rides. Built from public data; nothing here is live.</p>";
+    var ch = P.querySelector(".pm-chips");
+    Object.keys(streams()).forEach(function (st) { var b = h("button", "pm-chip on", '<span class="pm-dot" style="background:' + streams()[st].color + '"></span>' + esc(streams()[st].label.split(":")[0])); b.type = "button"; b.dataset.st = st; ch.appendChild(b); });
+    var r = P.querySelector("#pm-range"); r.max = Math.max(0, m.nbins - 12);
+    r.addEventListener("input", function () { PM.anchor = +r.value; render(); });
+    P.querySelector(".pm-now").addEventListener("click", function () { PM.anchor = Math.max(0, nowBin()); render(); });
+    P.querySelector(".pm-i").addEventListener("click", function () { var e = P.querySelector(".pm-method"); e.hidden = !e.hidden; });
+    P.querySelector(".pm-fold").addEventListener("click", function () { P.classList.toggle("pm-min"); });
+    ch.addEventListener("click", function (ev) { var b = ev.target.closest(".pm-chip"); if (!b) return; PM.off[b.dataset.st] = !PM.off[b.dataset.st]; b.classList.toggle("on", !PM.off[b.dataset.st]); render(); });
+    P.querySelector(".pm-body").addEventListener("click", function (ev) {
+      if (ev.target.closest(".pm-back")) { PM.sel = null; panel(); return; }
+      var hz = ev.target.closest("[data-hz]"); if (hz) { PM.hz = +hz.dataset.hz; panel(); return; }
+      var li = ev.target.closest("li[data-i]"); if (li) { select(+li.dataset.i, true); }
+    });
+    if (window.matchMedia("(max-width: 640px)").matches) P.classList.add("pm-min");
+  }
+  function select(i, fly) { PM.sel = i; if (P) P.classList.remove("pm-min"); var z = PM.data.zones[i]; if (fly) map.easeTo({ center: [z.lon, z.lat], zoom: Math.max(map.getZoom(), 10.5) }); panel(); }
+  /* tap handler, called first by the main map click: in the Movement view our symbols win, district rings never take the tap */
+  window.__pmClick = function (event) {
+    if (!PM.on || !map.getLayer("pm-sym")) return false;
+    var tp = window.matchMedia && matchMedia("(pointer: coarse)").matches ? 16 : 8;
+    var f = map.queryRenderedFeatures([[event.point.x - tp, event.point.y - tp], [event.point.x + tp, event.point.y + tp]], { layers: ["pm-sym", "pm-halo"] });
+    if (!f.length) return false;
+    select(f[0].properties.i, false); return true;
+  };
+  function setOn(v) {
+    if (v === PM.on) return; PM.on = v;
+    if (v && !PM.data) { load(); return; }
+    document.body.classList.toggle("pm-active", v);
+    if (P) P.hidden = !v; setVis(v); if (v) render();
+  }
+  function load() {
+    fetch(SRC + "?t=" + Math.floor(Date.now() / 600000)).then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }).then(function (d) {
+      PM.data = d; PM.anchor = Math.min(Math.max(0, nowBin()), d.meta.nbins - 12); document.body.classList.toggle("pm-active", PM.on); render();
+    }).catch(function (e) { PM.err = String(e); if (!P) { P = h("aside", "pm-panel glass"); P.id = "pm-panel"; document.body.appendChild(P); } P.hidden = false; P.innerHTML = "<b>Movement</b><p class='pm-mute'>Forecast file unavailable (" + esc(PM.err) + "). Unknown, not zero.</p>"; });
+  }
+  function sync() { setOn(typeof state !== "undefined" && state.mode === "movement"); }
+  document.addEventListener("click", function (ev) { if (ev.target.closest("#modes button")) setTimeout(sync, 0); }, true);
+  map.on("styledata", function () { if (PM.on && PM.data && !map.getLayer("pm-sym")) setTimeout(render, 50); });
+  map.on("load", function () { setTimeout(sync, 300); var q = new URLSearchParams(location.search); if (q.get("movement") === "1") { var b = document.querySelector('#modes button[data-mode="movement"]'); if (b) b.click(); } });
+  setInterval(function () { if (PM.on && PM.data && PM.sel == null && PM.anchor === Math.max(0, nowBin() - 1)) { PM.anchor = Math.max(0, nowBin()); render(); } }, 60000);
+  window.__pm = PM;
+})();
+
+
+/* ===== v28 polish: compact chrome. Method text behind "i", short status chip, collapsed credits, imminent-only event labels, dash for unknown. ===== */
+(function () {
+  "use strict";
+  var FULL = "";
+  try {
+    paintStatus = function () {
+      var chip = document.getElementById("status-chip"); if (!chip) return;
+      var v = state.vintages || {};
+      FULL = "Live feeds: " + (state.liveOffline ? "not connected" : "on") + ". Data: " + (v.lodes || "LODES 2024") + ", ATUS 2021–24, NCES, IPEDS, OSM Dec 2026. Estimates, not live counts.";
+      chip.textContent = "Estimates · not live"; chip.title = FULL;
+      var note = document.getElementById("vintage-note"); if (note && v.acs_note) note.textContent = (v.acs_note + " " + (v.roads_note || "")).trim();
+    };
+    paintStatus();
+  } catch (e) { /* keep original */ }
+  /* legend: long method notes and source lines fold behind an "i" per block */
+  function foldLegend(root) {
+    root.querySelectorAll(".legend-block").forEach(function (b) {
+      if (b.dataset.pf) return; b.dataset.pf = "1";
+      var long = [];
+      Array.prototype.forEach.call(b.children, function (c) { if (c.tagName !== "STRONG" && !c.classList.contains("legend-row") && (c.textContent || "").length > 70) long.push(c); });
+      if (!long.length) return;
+      long.forEach(function (c) { c.classList.add("pf-fold"); });
+      var h = b.querySelector("strong"); if (!h) return;
+      var btn = document.createElement("button"); btn.type = "button"; btn.className = "pf-i"; btn.textContent = "i"; btn.title = "How this is measured"; btn.setAttribute("aria-label", "Show method and sources");
+      btn.addEventListener("click", function (ev) { ev.stopPropagation(); b.classList.toggle("pf-open"); });
+      h.appendChild(btn);
+    });
+  }
+  var lg = document.getElementById("legend");
+  if (lg) { foldLegend(lg); new MutationObserver(function () { foldLegend(lg); }).observe(lg, { childList: true, subtree: true }); }
+  /* unknown -> compact dash with tooltip, inside cards and panels only */
+  var UNK = /^\s*(city )?unknown\b[\s.:,]*/i;
+  function dash(root) {
+    var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), list = [];
+    while (w.nextNode()) { var t = w.currentNode; if (UNK.test(t.nodeValue) && t.parentNode && !t.parentNode.classList.contains("pf-dash")) list.push(t); }
+    list.forEach(function (t) {
+      var full = t.nodeValue.trim(), s = document.createElement("span");
+      s.className = "pf-dash"; s.textContent = "—"; s.title = full.length > 8 ? full : "Unknown: no free source for this yet (not zero)";
+      var rest = full.replace(UNK, "");
+      t.parentNode.replaceChild(s, t);
+      if (rest && rest.length <= 40) s.title = full;
+    });
+  }
+  ["card", "intel", "dashboard"].forEach(function (id) { var e = document.getElementById(id); if (e) new MutationObserver(function () { dash(e); }).observe(e, { childList: true, subtree: true, characterData: false }); });
+  /* events: on non-event tabs, label only imminent/active games */
+  function evFilter() {
+    if (!map.getLayer("ev-label") || typeof state === "undefined" || state.mode === "events") return;
+    var f = ["match", ["get", "st"], ["arrivals", "progress", "departures", "today"], true, false];
+    try { var cur = JSON.stringify(map.getFilter("ev-label")); if (cur !== JSON.stringify(f)) map.setFilter("ev-label", f); if (map.getLayer("ev-glow")) map.setFilter("ev-glow", f); } catch (e) {}
+  }
+  map.on("idle", evFilter);
+  /* credits: collapsed behind the (i) on every screen size */
+  function compact() {
+    var el = document.querySelector(".maplibregl-ctrl-attrib"); if (!el) return false;
+    el.classList.add("maplibregl-compact"); el.classList.remove("maplibregl-compact-show"); el.removeAttribute("open"); return true;
+  }
+  var n = 0, tm = setInterval(function () { if (compact() || ++n > 40) clearInterval(tm); }, 300);
+/* weather radar: RainViewer public tiles (free, no key), latest past frame */
+  function radar() {
+    fetch("https://api.rainviewer.com/public/weather-maps.json").then(function (r) { return r.json(); }).then(function (j) {
+      var f = j && j.radar && j.radar.past && j.radar.past[j.radar.past.length - 1]; if (!f || !j.host) return;
+      var url = j.host + f.path + "/256/{z}/{x}/{y}/2/1_1.png";
+      var go = function () { var src = map.getSource("radar"); if (!src) return false; src.setTiles([url]); return true; };
+      if (!go()) map.once("idle", go);
+    }).catch(function () {});
+  }
+  radar(); setInterval(radar, 10 * 60 * 1000);
+  /* airport panel body is created later */
+  var aiTry = 0, aiT = setInterval(function () { var e = document.getElementById("ai-body"); if (e && !e.dataset.pfo) { e.dataset.pfo = "1"; dash(e); new MutationObserver(function () { dash(e); }).observe(e, { childList: true, subtree: true }); } if (++aiTry > 60) clearInterval(aiT); }, 1000);
 })();
