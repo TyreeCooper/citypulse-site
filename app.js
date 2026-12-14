@@ -6,7 +6,7 @@ const PRESETS = {
 };
 
 const TOGGLES = [
-  ["draw", "Daytime draw: work + school (estimate)", true],
+  ["draw", "People by hour (estimate)", true],
   ["districts", "Districts with area intel", true],
   ["d_s", "K-12 schools, by enrollment", true],
   ["d_u", "Colleges, by enrollment", true],
@@ -77,7 +77,7 @@ const MODE_SPEC = {
   movement: { full: ["flows", "schedule", "vehicles", "routes"], context: ["draw"], primary: "flows" },
 };
 const MODES = Object.fromEntries(Object.entries(MODE_SPEC).map(([k, v]) => [k, v.full.concat(v.context)]));
-const TIME_MODES = new Set(["transit", "movement"]);
+const TIME_MODES = new Set(["transit", "movement", "all", "aoi", "places", "work", "events"]);
 
 const map = new maplibregl.Map({
   container: "map",
@@ -358,7 +358,7 @@ function drawOpacity(k) {
 const DISTRICT_FADE = (a) => ["interpolate", ["linear"], ["zoom"], 11.6, a, 12.5, 0];
 const STATIC_BADGES = { aoi_1: "registry", aoi_2: "registry", aoi_3: "registry", aoi_4: "registry", aoi_5: "registry", aoi_b: "mapped", draw: "estimate", districts: "derived", d_s: "measured", d_u: "measured", d_h: "measured", d_v: "published", d_m: "mapped", d_a: "mapped", d_p: "mapped", d_t: "schedule" };
 const STATIC_SOURCES = [
-  ["daytime draw", "estimate · LODES 2024 + NCES 2023–24 + IPEDS fall 2023, H3 res 8"],
+  ["people by hour", "estimate · ATUS 2021–24 curves × Census 2020 block pop, LODES 2024 jobs by industry, NCES, IPEDS, OSM places; H3 res 8"],
   ["k-12 schools", "NCES Common Core of Data 2023–24 (Urban Institute Education Data Portal), public schools"],
   ["colleges", "IPEDS fall enrollment 2023, headcount incl. part-time and online"],
   ["hospitals", "CMS Provider of Services file, Q1 2025 (beds)"],
@@ -471,7 +471,7 @@ function addPeopleLayers() {
   }
 }
 function orderPeopleLayers() {
-  for (const id of ["d_p", "d_m", "d_a", "d_s", "d_h", "d_u", "d_v", "d_t", "dest-label", "districts", "districts-label", "districts-label-minor"]) if (map.getLayer(id)) map.moveLayer(id);
+  for (const id of ["d_p", "d_m", "d_a", "d_s", "d_h", "d_u", "d_v", "d_t", "dest-label", "districts", "districts-label-minor", "districts-label"]) if (map.getLayer(id)) map.moveLayer(id);
 }
 function richCard(title, nodes) {
   const card = document.getElementById("card");
@@ -534,16 +534,25 @@ function openDest(p, coords) {
   richCard(p.n || cat.label, nodes.concat(districtLink(districtAt(ll[0], ll[1]))));
 }
 function openDraw(p, lngLat) {
-  const t = (Number(p.j) || 0) + (Number(p.s) || 0) + (Number(p.u) || 0);
-  const nodes = [
-    el("p", "kind", "Daytime draw cell, about 182 acres"),
-    irow("Expected on a typical weekday", "≈" + fmtN(t) + " people", "e", "Jobs + K-12 enrollment + college enrollment located in this cell. Not a live count; shoppers, visitors and event crowds are not included."),
-    irow("Jobs", fmtN(p.j || 0), "e", "Census LODES 2024 work-site blocks, annual typical weekday."),
-    irow("K-12 students", fmtN(p.s || 0), "m", "NCES CCD 2023–24, public schools."),
-    irow("College students", fmtN(p.u || 0), "m", "IPEDS fall 2023 headcount."),
-    irow("Mapped shops, restaurants, venues, gyms", fmtN(p.o || 0), "o", "OpenStreetMap places, not visits. Mapping completeness varies by area."),
-  ];
-  richCard("≈" + fmtN(Math.round(t / 182 * 10) / 10) + " people per acre", nodes.concat(districtLink(districtAt(lngLat.lng, lngLat.lat))));
+  const b = presenceBreakdown(p);
+  const nodes = [el("p", "kind", "Hex cell, about 182 acres · " + (b ? timeLabel() : "typical weekday"))];
+  if (b) {
+    const tot = b.home + b.work + b.k12 + b.college + b.shop + b.food + b.worship;
+    nodes.push(irow("Estimated people here", "≈" + fmtN(Math.round(tot)), "e", "Sum of the parts below at this hour. Built from ATUS 2021–24 time-use curves; not a live count, not a forecast."));
+    const mix = el("div", "mix");
+    for (const [label, v, color] of [["At home", b.home, "#5b95c2"], ["At work", b.work, "#e0607a"], ["K-12", b.k12, "#60a5fa"], ["College", b.college, "#a78bfa"], ["Shopping", b.shop, "#f0abfc"], ["Dining", b.food, "#fb923c"], ["Worship", b.worship, "#facc15"]]) {
+      if (v < 0.5) continue;
+      const row = el("div", "mixrow"); const bar = el("span", "mixbar"); const fill = el("i");
+      fill.style.width = (tot ? Math.max(1, Math.round(v / tot * 100)) : 0) + "%"; fill.style.background = color; bar.append(fill);
+      row.append(el("b", "", label), bar, el("em", "", "≈" + fmtN(Math.round(v)))); mix.append(row);
+    }
+    nodes.push(mix);
+  }
+  nodes.push(irow("Residents", fmtN(p.r || 0), "m", "Census 2020 block population (P1)."));
+  nodes.push(irow("Jobs", fmtN(p.j || 0), "e", "Census LODES 2024 work-site blocks, by industry for the hourly curves."));
+  nodes.push(irow("K-12 / college students", fmtN(p.s || 0) + " / " + fmtN(p.u || 0), "m", "NCES CCD 2023–24 / IPEDS fall 2023. K-12 uses an assumed bell window, not attendance."));
+  nodes.push(irow("Mapped shops / food and fun / worship", fmtN(p.sh || 0) + " / " + fmtN(p.fd || 0) + " / " + fmtN(p.wo || 0), "o", "OpenStreetMap places. Metro shoppers, diners and worshippers by hour (ATUS) are spread across these by count. Places, not visits."));
+  richCard(b ? "≈" + fmtN(Math.round((b.home + b.work + b.k12 + b.college + b.shop + b.food + b.worship) / 182 * 10) / 10) + " people per acre" : "Hex cell", nodes.concat(districtLink(districtAt(lngLat.lng, lngLat.lat))));
 }
 function openIntel(p) {
   const tags = asArr(p.tags), peaks = asArr(p.peaks);
@@ -641,7 +650,7 @@ function addAoiLayers() {
 }
 function orderAoiLayers() {
   for (const id of ["aoi_4", "aoi_5", "aoi_3", "aoi_2", "aoi_1", "aoi-label", "aoi-label-minor"]) if (map.getLayer(id)) map.moveLayer(id);
-  for (const id of ["districts", "districts-label", "districts-label-minor"]) if (map.getLayer(id)) map.moveLayer(id);
+  for (const id of ["districts", "districts-label-minor", "districts-label"]) if (map.getLayer(id)) map.moveLayer(id);
 }
 function openAoi(p) {
   const L = AOI_LAYERS[p.L] || { label: "Unassigned" };
@@ -661,6 +670,58 @@ function openAoi(p) {
   else src.textContent = "ID " + p.id + (p.srcnote ? " · " + p.srcnote : "");
   nodes.push(src);
   richCard(p.n, nodes);
+}
+
+/* ---------- Time-of-day presence engine (estimate) ---------- */
+const DAY_TYPES = { weekday: "Weekday", saturday: "Saturday", sunday: "Sunday", holiday: "Holiday" };
+const US_HOLIDAYS = ["2026-12-25", "2027-01-01", "2027-01-18", "2027-02-15", "2027-05-31", "2027-06-18", "2027-07-05", "2027-09-06", "2027-11-25", "2027-12-24"];
+const PRES_RAMP = ["#33215f", "#5d2a8c", "#9b349e", "#d84f86", "#ff8a66", "#ffd27a"];
+function todayType() {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit", weekday: "short" }).formatToParts(new Date());
+  const get = (t) => (parts.find((p) => p.type === t) || {}).value;
+  const ymd = get("year") + "-" + get("month") + "-" + get("day");
+  if (US_HOLIDAYS.includes(ymd)) return "holiday";
+  const wd = get("weekday");
+  return wd === "Sat" ? "saturday" : wd === "Sun" ? "sunday" : "weekday";
+}
+function presCoef(h, dt) {
+  const T = state.timeCurves; if (!T) return null;
+  const c = T.curves[dt] || T.curves.weekday;
+  const g = (k) => ((c[k] || [])[h] || 0);
+  const school = dt === "weekday" ? T.bell[h] : 0;
+  const co = { r: Math.max(0, g("all:home") - T.kshare * school), s: school, u: g("college:school"),
+    sh: T.pop * g("all:store") / T.tot.sh, fd: T.pop * g("all:food") / T.tot.fd, wo: T.pop * g("all:worship") / T.tot.wo };
+  for (const k of Object.keys(T.groups)) co[k] = g("emp_" + T.groups[k] + ":work");
+  return co;
+}
+function presExpr(h, dt) {
+  const co = presCoef(h, dt); if (!co) return ["coalesce", ["get", "pa"], 0];
+  const terms = Object.keys(co).map((k) => ["*", ["coalesce", ["get", k], 0], Math.round(co[k] * 100000) / 100000]);
+  return ["/", ["+"].concat(terms), state.timeCurves.acres];
+}
+function presOpacity(e, k) {
+  const f = (x) => Math.round(x * (k == null ? 1 : k) * 100) / 100;
+  return ["interpolate", ["linear"], ["zoom"],
+    8, ["case", [">=", e, 12], f(0.85), [">=", e, 5], f(0.62), [">=", e, 2], f(0.42), 0],
+    11, ["case", [">=", e, 12], f(0.78), [">=", e, 5], f(0.55), [">=", e, 2], f(0.32), 0],
+    13, ["case", [">=", e, 12], f(0.6), [">=", e, 5], f(0.42), f(0.22)],
+    15, f(0.3), 17, f(0.18)];
+}
+function timeLabel() { return DAY_TYPES[state.dayType || "weekday"] + " " + formatHour(state.scheduleHour == null ? 12 : state.scheduleHour).replace("Weekday ", ""); }
+function applyTime() {
+  if (!state.timeCurves || !map.getLayer("draw")) return;
+  const e = presExpr(state.scheduleHour == null ? 12 : state.scheduleHour, state.dayType || "weekday");
+  map.setPaintProperty("draw", "fill-color", ["step", e, "rgba(0,0,0,0)", 2, PRES_RAMP[0], 5, PRES_RAMP[1], 12, PRES_RAMP[2], 30, PRES_RAMP[3], 80, PRES_RAMP[4], 200, PRES_RAMP[5]]);
+  const k = state.dim && state.dim.has("draw") ? 0.2 : 1;
+  map.setPaintProperty("draw", "fill-opacity", presOpacity(e, k));
+  const lab = document.getElementById("when-label"); if (lab) lab.textContent = timeLabel();
+  renderLegend();
+}
+function presenceBreakdown(p) {
+  const co = presCoef(state.scheduleHour == null ? 12 : state.scheduleHour, state.dayType || "weekday"); if (!co) return null;
+  const v = (k) => (Number(p[k]) || 0) * co[k];
+  const work = ["jo", "jm", "jt", "jr", "jh", "jl", "jx"].reduce((a, k) => a + v(k), 0);
+  return { home: v("r"), work, k12: v("s"), college: v("u"), shop: v("sh"), food: v("fd"), worship: v("wo") };
 }
 
 function addOverlays() {
@@ -1158,6 +1219,7 @@ map.on("style.load", () => {
   addOverlays();
   addPeopleLayers();
   addAoiLayers();
+  if (state.timeCurves) setTimeout(applyTime, 0);
   applyStyleLook();
   applyVisibility();
   applyEmphasis();
@@ -1241,7 +1303,8 @@ function applyEmphasis() {
   if (!state.dim) state.dim = new Set();
   const k = (id) => (state.dim.has(id) ? 0.2 : 1);
   const paint = (id, prop, value) => { if (map.getLayer(id)) { try { map.setPaintProperty(id, prop, value); } catch (err) { /* layer not ready */ } } };
-  paint("draw", "fill-opacity", drawOpacity(k("draw")));
+  if (state.timeCurves) paint("draw", "fill-opacity", presOpacity(presExpr(state.scheduleHour == null ? 12 : state.scheduleHour, state.dayType || "weekday"), k("draw")));
+  else paint("draw", "fill-opacity", drawOpacity(k("draw")));
   for (const id of AOI_IDS) { paint(id, "circle-opacity", aoiOpacity(k(id))); paint(id, "circle-stroke-opacity", aoiOpacity(k(id), 0.9)); }
   for (const c of Object.keys(DEST_CATS)) { paint(DEST_CATS[c].id, "circle-opacity", destOpacity(c, k(DEST_CATS[c].id))); paint(DEST_CATS[c].id, "circle-stroke-opacity", destOpacity(c, k(DEST_CATS[c].id))); }
   paint("districts", "circle-stroke-opacity", DISTRICT_FADE(0.85 * k("districts")));
@@ -1517,7 +1580,7 @@ function paintStatus() {
   if (!chip) return;
   const vintages = state.vintages || {};
   const live = state.liveOffline ? "coming soon" : "on";
-  chip.textContent = "Live feeds: " + live + " · Data: " + (vintages.lodes || "LODES 2024") + " · NCES 2023–24 · IPEDS 2023 · OSM Dec 2026";
+  chip.textContent = "Live feeds: " + live + " · Data: " + (vintages.lodes || "LODES 2024") + " · ATUS 2021–24 · NCES · IPEDS · OSM Dec 2026";
   const note = document.getElementById("vintage-note");
   if (note && vintages.acs_note) note.textContent = `${vintages.acs_note} ${vintages.roads_note || ""}`.trim();
 }
@@ -1642,6 +1705,8 @@ async function poll() {
       state.stubsLoaded = true;
       try { state.ridership = await (await fetch(asset("data/ridership.json"))).json(); } catch (err) { state.ridership = null; }
       try { state.eventsFeed = await (await fetch(asset("data/events_feed.json"))).json(); } catch (err) { state.eventsFeed = null; }
+      try { state.timeCurves = await (await fetch(asset("data/time_curves.json"))).json(); } catch (err) { state.timeCurves = null; }
+      applyTime();
     }
     await Promise.all([
       loadStatic("landuse", "data/landuse.geojson"),
@@ -2102,8 +2167,9 @@ function renderLegend() {
   const destOn = DEST_IDS.filter((id) => layerOn(id) && !dim.has(id));
   const aoiOn = AOI_IDS.filter((id) => layerOn(id) && !dim.has(id));
   const blocks = {
-    draw: () => legendBlock("Daytime draw, people per acre", "Jobs + K-12 + college enrollment expected on a typical weekday. Estimate, not a live count. Shoppers, visitors and event crowds are not included.",
-      [[DRAW_RAMP[1], "2 – 5"], [DRAW_RAMP[2], "5 – 15"], [DRAW_RAMP[3], "15 – 40"], [DRAW_RAMP[4], "40 – 100"], [DRAW_RAMP[5], "100+"]], "LODES 2024 · NCES CCD 2023–24 · IPEDS fall 2023"),
+    draw: () => state.timeCurves ? legendBlock("People per acre, " + timeLabel(), "Estimated presence: residents at home, workers by industry, K-12 and college students, shoppers, diners and worshippers, spread by hour with American Time Use Survey 2021–24 curves. Move the time slider or change the day. Not a live count.",
+      [[PRES_RAMP[0], "2 – 5"], [PRES_RAMP[1], "5 – 12"], [PRES_RAMP[2], "12 – 30"], [PRES_RAMP[3], "30 – 80"], [PRES_RAMP[4], "80 – 200"], [PRES_RAMP[5], "200+"]], "Estimate · ATUS 2021–24 · LODES 2024 · Census 2020 blocks · NCES · IPEDS · OSM")
+      : legendBlock("Daytime draw, people per acre", "Jobs + K-12 + college enrollment. Estimate.", [[DRAW_RAMP[2], "5 – 15"], [DRAW_RAMP[4], "40 – 100"]], "LODES 2024 · NCES · IPEDS"),
     dest: () => legendBlock("Where people go", "Size is the measured draw. Gray fill means size unknown, not zero. Station boardings and event listings: unknown until connected.",
       destOn.map((id) => { const c = Object.keys(DEST_CATS).find((x) => DEST_CATS[x].id === id); return [DEST_CATS[c].color, DEST_CATS[c].label + ", " + DEST_CATS[c].size]; }), "NCES · IPEDS · CMS POS Q1 2025 · OSM 13 Dec 2026 · MARTA GTFS"),
     aoi: () => legendBlock("Activity layers (site registry)", "Size = map priority, not crowd size. Biggest sites show zoomed out; all sites by zoom 14. White ring = official or reported source. Faded, no ring = mapped in OpenStreetMap, unverified. Tap for capacity, employment, hours, source.",
@@ -2185,6 +2251,9 @@ const whenRange = document.getElementById("when-range");
 if (whenRange) {
   const nowHour = Number(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" }).format(new Date()));
   state.scheduleHour = nowHour;
+  state.dayType = todayType();
+  const daySel = document.getElementById("when-day");
+  if (daySel) { daySel.value = state.dayType; daySel.addEventListener("change", () => { state.dayType = daySel.value; applyTime(); }); }
   whenRange.value = String(nowHour);
   const paintHour = () => {
     state.scheduleHour = Number(whenRange.value);
@@ -2192,6 +2261,7 @@ if (whenRange) {
     if (label) label.textContent = formatHour(state.scheduleHour);
     redrawScheduled();
     paintSchedule();
+    applyTime();
     if (state.selectedTract) openTract(state.selectedTract);
   };
   whenRange.addEventListener("input", paintHour);

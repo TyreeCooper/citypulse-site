@@ -78,10 +78,10 @@
     <div id="dock-head"><strong id="dock-title">Legend</strong><button type="button" id="dock-close" aria-label="Close">&times;</button></div>
     <div id="legend" class="glass" aria-live="polite"></div>
     <label id="when" class="glass when">
-      <span id="when-label">Weekday 12:00 PM</span>
+      <span class="when-top"><span id="when-label">Weekday 12:00 PM</span><select id="when-day" aria-label="Day type"><option value="weekday">Weekday</option><option value="saturday">Saturday</option><option value="sunday">Sunday</option><option value="holiday">Holiday</option></select></span>
       <input id="when-range" type="range" min="0" max="23" value="12" step="1" aria-label="Weekday hour, Eastern time" />
       <span class="ticks" aria-hidden="true"><i>6a</i><i>12p</i><i>6p</i></span>
-      <small>Weekday GTFS scheduled stop-events. Not boardings. LODES does not move with this slider.</small>
+      <small>People layer: estimate from time-use curves, not a live count. Transit dots: weekday GTFS schedule, not boardings.</small>
     </label>
   </div>
 

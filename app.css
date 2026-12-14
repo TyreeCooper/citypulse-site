@@ -317,3 +317,6 @@ body:not(.has-time) #when, body:not(.has-time) #m-time-btn { display: none !impo
     color: #f8fafc; font-size: 22px; pointer-events: none; text-shadow: 0 0 6px #000; }
   #zoom-in, #zoom-out { display: none !important; }
 }
+
+.when-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#when-day { background: rgba(255,255,255,0.06); color: var(--ink); border: 1px solid rgba(255,255,255,0.14); border-radius: 8px; padding: 2px 6px; font-size: 12px; }
