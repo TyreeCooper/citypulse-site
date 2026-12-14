@@ -3495,7 +3495,17 @@ document.addEventListener("keydown", (event) => {
     fetch("https://api.rainviewer.com/public/weather-maps.json").then(function (r) { return r.json(); }).then(function (j) {
       var f = j && j.radar && j.radar.past && j.radar.past[j.radar.past.length - 1]; if (!f || !j.host) return;
       var url = j.host + f.path + "/256/{z}/{x}/{y}/2/1_1.png";
-      var go = function () { var src = map.getSource("radar"); if (!src) return false; src.setTiles([url]); return true; };
+      var go = function () {
+        if (!map.getSource("radar")) return false;
+        var before = null, ls = map.getStyle().layers, k = ls.findIndex(function (l) { return l.id === "radar"; });
+        if (k >= 0 && ls[k + 1]) before = ls[k + 1].id;
+        var vis = map.getLayer("radar") ? map.getLayoutProperty("radar", "visibility") : "none";
+        var op = map.getLayer("radar") ? map.getPaintProperty("radar", "raster-opacity") : 0.42;
+        if (map.getLayer("radar")) map.removeLayer("radar"); map.removeSource("radar");
+        map.addSource("radar", { type: "raster", tiles: [url], tileSize: 256, maxzoom: 7, attribution: "RainViewer" });
+        map.addLayer({ id: "radar", type: "raster", source: "radar", layout: { visibility: vis || "visible" }, paint: { "raster-opacity": op == null ? 0.42 : op } }, before || undefined);
+        return true;
+      };
       if (!go()) map.once("idle", go);
     }).catch(function () {});
   }

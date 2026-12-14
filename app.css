@@ -483,3 +483,4 @@ body:not(.has-time) #when, body:not(.has-time) #m-time-btn { display: none !impo
 .pf-dash{color:#94a3b8;cursor:help;text-decoration:underline dotted rgba(148,163,184,.5)}
 #status-chip{cursor:help}
 .tag.u{display:none}
+@media (min-width:641px){#pm-panel{right:64px!important}}
