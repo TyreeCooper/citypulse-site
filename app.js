@@ -12,7 +12,7 @@ const TOGGLES = [
   ["districts", "Districts with area intel", true],
   ["d_s", "K-12 schools, by enrollment", true],
   ["d_u", "Colleges, by enrollment", true],
-  ["d_h", "Hospitals, by beds", true],
+  ["d_h", "Hospitals, visitors by hours", true],
   ["d_v", "Stadiums and arenas", true],
   ["d_m", "Malls", true],
   ["d_a", "Attractions, museums, venues", true],
@@ -317,7 +317,7 @@ function addFill(id, source, color, extra) {
 const DEST_CATS = {
   s: { id: "d_s", color: "#60a5fa", text: "#bfdbfe", label: "K-12 school", size: "size = enrollment" },
   u: { id: "d_u", color: "#a78bfa", text: "#ddd6fe", label: "College or university", size: "size = enrollment" },
-  h: { id: "d_h", color: "#f87171", text: "#fecaca", label: "Hospital", size: "size = beds" },
+  h: { id: "d_h", color: "#f87171", text: "#fecaca", label: "Hospital", size: "size = beds · people = visitors by hours" },
   v: { id: "d_v", color: "#fbbf24", text: "#fde68a", label: "Stadium or arena", size: "size = published seats" },
   m: { id: "d_m", color: "#f472b6", text: "#fbcfe8", label: "Mall", size: "size = mapped footprint" },
   a: { id: "d_a", color: "#fb923c", text: "#fed7aa", label: "Attraction, museum, venue", size: "fixed size" },
@@ -430,7 +430,7 @@ function addPeopleLayers() {
       } });
     map.addLayer({ id: "districts-label", type: "symbol", source: "districts", maxzoom: 12.6, filter: [">=", ["get", "draw"], 60000], layout: { visibility: "none",
         "text-field": ["format", ["get", "name"], { "font-scale": 1 }, "\n", {},
-          ["concat", ["case", ["has", "now"], ["concat", "≈", ["to-string", ["/", ["round", ["/", ["get", "now"], 100]], 10]], "k now"], ""], ["case", [">", ["coalesce", ["get", "pax"], 0], 0], ["concat", " · ≈", ["to-string", ["round", ["/", ["get", "pax"], 1000]]], "k flyers/day"], ""]], { "font-scale": 0.76 }],
+          ["concat", ["case", ["has", "lab"], ["get", "lab"], ""], ["case", [">", ["coalesce", ["get", "pax"], 0], 0], ["concat", " · ≈", ["to-string", ["round", ["/", ["get", "pax"], 1000]]], "k flyers/day"], ""]], { "font-scale": 0.76 }],
         "text-size": ["interpolate", ["linear"], ["zoom"], 8, 11.5, 11, 14.5],
         "text-font": ["Noto Sans Regular"],
         "text-variable-anchor": ["center", "bottom", "top", "left", "right"],
@@ -439,7 +439,7 @@ function addPeopleLayers() {
       paint: { "text-color": "#fdf2f8", "text-halo-color": "#111820", "text-halo-width": 1.6, "text-opacity": DISTRICT_FADE(1) } });
     map.addLayer({ id: "districts-label-minor", type: "symbol", source: "districts", minzoom: 9.8, maxzoom: 12.6, filter: ["<", ["get", "draw"], 60000], layout: { visibility: "none",
         "text-field": ["format", ["get", "name"], { "font-scale": 1 }, "\n", {},
-          ["concat", ["case", ["has", "now"], ["concat", "≈", ["to-string", ["/", ["round", ["/", ["get", "now"], 100]], 10]], "k now"], ""], ["case", [">", ["coalesce", ["get", "pax"], 0], 0], ["concat", " · ≈", ["to-string", ["round", ["/", ["get", "pax"], 1000]]], "k flyers/day"], ""]], { "font-scale": 0.76 }],
+          ["concat", ["case", ["has", "lab"], ["get", "lab"], ""], ["case", [">", ["coalesce", ["get", "pax"], 0], 0], ["concat", " · ≈", ["to-string", ["round", ["/", ["get", "pax"], 1000]]], "k flyers/day"], ""]], { "font-scale": 0.76 }],
         "text-size": ["interpolate", ["linear"], ["zoom"], 8, 11.5, 11, 14.5],
         "text-font": ["Noto Sans Regular"],
         "text-variable-anchor": ["center", "bottom", "top", "left", "right"],
@@ -480,7 +480,7 @@ function orderPeopleLayers() {
 function richCard(title, nodes) {
   const card = document.getElementById("card");
   card.replaceChildren();
-  if (window.innerWidth <= 800) document.body.classList.remove("m-time-open");
+  if (window.innerWidth <= 800 && !state._cardRefresh) document.body.classList.remove("m-time-open");
   const handle = document.createElement("span"); handle.className = "handle";
   const h = document.createElement("h3"); h.textContent = title;
   const close = document.createElement("button"); close.type = "button"; close.textContent = "Close";
@@ -636,13 +636,26 @@ function districtHourly(c, rkm) {
   wrap.append(bars, ax);
   const g = H[hNow].g; const T = Math.max(1, Object.values(g).reduce((a, b) => a + b, 0));
   const top = Object.entries(g).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, v]) => (CONF_META[k] || [k])[0].replace(" (open)", "") + " " + Math.round(v / T * 100) + "%").join(", ");
-  return [irow("Activity here, " + timeLabel(), "≈" + r100(tot[hNow]), "e", "Plain sum of estimated people within " + rkm + " km (no overlap boost). Top sources now: " + (top || "none") + ". Residents at home " + (state.includeRes ? "included." : "excluded.") + " Includes today\'s scheduled games when the day type is today. Not a live count."),
+  const mk = el("span"); mk.hidden = true; mk.dataset.intel = c.properties.name;
+  return [mk, irow("Activity here, " + timeLabel(), "≈" + r100(tot[hNow]), "e", "Plain sum of estimated people within " + rkm + " km (no overlap boost). Top sources now: " + (top || "none") + ". Residents at home " + (state.includeRes ? "included." : "excluded.") + " Includes today\'s scheduled games when the day type is today. Not a live count."),
     el("p", "kind", "By hour (" + DAY_TYPES[dt] + "). Tap a bar to move the map to that hour."), wrap,
     irow("Busiest / quietest hour", formatHour(pk).replace("Weekday ", "") + " (≈" + r100(tot[pk]) + ") / " + formatHour(lo).replace("Weekday ", "") + " (≈" + r100(tot[lo]) + ")", "e", "Same estimate. Change the day type to compare weekends and holidays.")];
 }
 
+
 /* CityPulse confluence core: pure functions shared by the build (node) and the browser. */
 var CONF_POI = ["retail", "dining", "night", "ent", "park", "fitness", "worship", "hotel", "mall"];
+/* Places add customers/visitors only. Staff are counted once, in LODES jobs; this share of each place weight is treated as staff and removed (estimate). */
+var CONF_PATRON = { retail: 0.8, dining: 0.8, night: 0.85, ent: 0.85, park: 0.97, fitness: 0.9, worship: 0.95, hotel: 0.85, mall: 0.85 };
+/* ATL terminal presence by hour, shaped like departure/arrival banks (estimate): low 1-4 AM, first bank 6-8 AM, midday plateau, evening peak 4-7 PM. */
+var AIR_CURVE = (function () { var a = [0.10, 0.05, 0.03, 0.03, 0.12, 0.40, 0.80, 0.95, 0.95, 0.85, 0.85, 0.90, 0.90, 0.85, 0.85, 0.90, 0.95, 1.00, 0.95, 0.90, 0.80, 0.65, 0.42, 0.22]; var s = 0; for (var i = 0; i < 24; i++) s += a[i]; return a.map(function (v) { return v / s; }); })();
+/* Bars and pubs relative to the Saturday-night peak (estimate). After midnight belongs to the previous night: Saturday 12-2 AM is Friday night, Sunday 12-2 AM is Saturday night. */
+var NIGHT_CURVE = {
+  weekday: [0.45, 0.30, 0.12, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.08, 0.15, 0.2, 0.18, 0.15, 0.18, 0.25, 0.35, 0.42, 0.48, 0.52, 0.56, 0.58, 0.55],
+  saturday: [0.90, 0.75, 0.45, 0.10, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.08, 0.15, 0.25, 0.28, 0.3, 0.32, 0.36, 0.45, 0.55, 0.65, 0.75, 0.90, 1.00, 1.00],
+  sunday: [0.95, 0.80, 0.50, 0.10, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.1, 0.25, 0.35, 0.35, 0.32, 0.32, 0.35, 0.40, 0.42, 0.42, 0.40, 0.36, 0.32, 0.28],
+};
+NIGHT_CURVE.holiday = NIGHT_CURVE.saturday.map(function (v) { return Math.round(v * 85) / 100; });
 function ccCoef(T, h, dt) {
   var c = T.curves[dt] || T.curves.weekday;
   var g = function (k) { return ((c[k] || [])[h] || 0); };
@@ -656,34 +669,39 @@ function ccCtx(T, h, dt) {
   var sh = function (key) { var a = c[key] || []; var mx = Math.max.apply(null, a.concat([0])) || 1; return Math.max(0.25, (a[h] || 0) / mx); };
   var car = c["all:car"] || []; var mean = car.length ? car.reduce(function (a, b) { return a + b; }, 0) / car.length : 0;
   return { h: h, dt: dt, slot: dt === "saturday" ? 1 : dt === "sunday" ? 2 : dt === "holiday" ? 3 : 0, co: ccCoef(T, h, dt),
-    shape: { dining: sh("all:food"), retail: sh("all:store"), mall: sh("all:store"), park: sh("all:outdoors") },
+    shape: { dining: sh("all:food"), retail: sh("all:store"), mall: sh("all:store"), park: sh("all:outdoors"), night: (NIGHT_CURVE[dt] || NIGHT_CURVE.weekday)[h] },
     car: mean ? (car[h] || 0) / mean : 1,
     hosp: 0.1 + (h >= 11 && h < 20 ? 0.6 : 0) + (dt === "weekday" && h >= 8 && h < 18 ? 0.5 : 0),
-    air: h >= 5 ? 1 : 0.1 };
+    air: AIR_CURVE[h] };
 }
 function ccHex(C, i, p, ctx, opt) {
   opt = opt || {}; var co = ctx.co; var g = {};
   var add = function (k, v) { if (v > 0) g[k] = (g[k] || 0) + v; };
   var w = 0; ["jo", "jm", "jt", "jr", "jh", "jl", "jx"].forEach(function (k) { w += (Number(p[k]) || 0) * (co[k] || 0); }); add("work", w);
+  var wSvc = ["jr", "jh", "jl"].reduce(function (a, k) { return a + (Number(p[k]) || 0) * (co[k] || 0); }, 0);
   add("school", (Number(p.s) || 0) * co.s + (Number(p.u) || 0) * co.u);
-  var open = 0, all = 0, src = [0, 0, 0];
+  var open = 0, all = 0, src = [0, 0, 0], staff = 0;
   var E = C.E[i] || [];
   for (var x = 0; x < E.length; x++) {
     var e = E[x], gk = CONF_POI[e[0]];
     if (gk === "hotel" && !opt.res) continue;
     all += e[3]; src[e[4]] += e[3];
-    if ((C.P[e[1]][ctx.slot] >> ctx.h) & 1) { open += e[3]; add(gk === "hotel" ? "hotel" : gk, e[2] * (ctx.shape[gk] || 1)); }
+    if ((C.P[e[1]][ctx.slot] >> ctx.h) & 1) { open += e[3]; var raw = e[2] * (ctx.shape[gk] == null ? 1 : ctx.shape[gk]); var pf = CONF_PATRON[gk] || 0.85; add(gk, raw * pf); staff += raw * (1 - pf); }
   }
   add("health", (Number(p.hb) || 0) * ctx.hosp);
   var tr = C.tr[String(i)]; if (tr) add("transit", (tr[ctx.h] || 0) * 15);
-  add("traffic", Math.min(300000, Number(p.ta) || 0) / 24 * ctx.car * 0.01);
   if (C.air && C.air[String(i)]) add("air", C.air[String(i)] * ctx.air);
   if (opt.ev) add("events", opt.ev);
   if (opt.res) add("home", (Number(p.r) || 0) * co.r);
   var tot = 0, k; for (k in g) tot += g[k];
+  /* traffic: a color/overlap signal only, never counted as people */
+  var traffic = Math.min(300000, Number(p.ta) || 0) / 24 * ctx.car * 0.01;
   var kk = 0; for (k in g) if (k !== "home" && k !== "hotel" && g[k] >= Math.max(15, 0.05 * tot)) kk++;
+  if (traffic >= Math.max(15, 0.05 * tot)) kk++;
   var factor = Math.min(3, 1 + 0.35 * Math.max(0, kk - 1));
-  return { g: g, tot: tot, kk: kk, factor: factor, index: tot * factor, open: open, all: all, src: src };
+  /* possible overlap: place weights may still hold some staff that LODES service jobs (trade, health, leisure) also count */
+  var unc = Math.min(wSvc, staff);
+  return { g: g, tot: tot, traffic: traffic, kk: kk, factor: factor, index: (tot + traffic) * factor, open: open, all: all, src: src, staff: staff, unc: unc };
 }
 function ccPrep(drawGeo, conf) {
   var n = drawGeo.features.length; var E = []; for (var j = 0; j < n; j++) E.push([]);
@@ -693,13 +711,12 @@ function ccPrep(drawGeo, conf) {
 function ccDecode(q) { return q ? Math.round(Math.expm1(q / 24) * 10) / 10 : 0; }
 function ccEncode(v) { return v > 0 ? Math.min(255, Math.max(1, Math.round(Math.log1p(v) * 24))) : 0; }
 
-
-/* ---------- v19 confluence UI: precomputed hourly values, plain-sum headline, overlap index for color only ---------- */
+/* ---------- confluence UI (v21): precomputed hourly values, plain-sum people headline (no traffic), overlap index for color only ---------- */
 const CONF_META = {
   work: ["Workplaces", "#e0607a"], school: ["Schools & colleges", "#60a5fa"], retail: ["Shops (open)", "#f0abfc"], mall: ["Malls (open)", "#e879f9"],
   dining: ["Restaurants (open)", "#fb923c"], night: ["Nightlife (open)", "#c084fc"], ent: ["Attractions & venues (open)", "#facc15"], park: ["Parks (open)", "#4ade80"],
-  fitness: ["Gyms (open)", "#2dd4bf"], worship: ["Worship (service hours)", "#fde68a"], hotel: ["Hotel guests (residents toggle)", "#94a3b8"], health: ["Hospital visitors & outpatients", "#f87171"],
-  transit: ["Rail stations (scheduled trains)", "#67e8f9"], traffic: ["Traffic corridors (GDOT AADT)", "#9DBEDF"], air: ["Airport travelers in terminals", "#a5b4fc"], events: ["Scheduled events", "#fbbf24"], home: ["Residents at home (optional)", "#5b95c2"],
+  fitness: ["Gyms (open)", "#2dd4bf"], worship: ["Worship (service hours)", "#fde68a"], hotel: ["Hotel guests (residents toggle)", "#94a3b8"], health: ["Hospital visitors & outpatients", "#f87171"], night: ["Bars & nightlife (open)", "#c084fc"],
+  transit: ["Rail stations (scheduled trains)", "#67e8f9"], traffic: ["Traffic corridors (color only, not people)", "#9DBEDF"], air: ["Airport travelers in terminals", "#a5b4fc"], events: ["Scheduled events", "#fbbf24"], home: ["Residents at home (optional)", "#5b95c2"],
 };
 const CONF_THR_DEFAULT = [0.5, 1.5, 4, 10, 25, 60];
 function confThr() { return (state.hours && state.hours.thr) || CONF_THR_DEFAULT; }
@@ -727,6 +744,22 @@ function etMsAt(h) {
   const etH = Number((parts.find((p) => p.type === "hour") || {}).value || h);
   return guess + ((h - etH + 24) % 24) * 3600000 - (((h - etH + 24) % 24) > 12 ? 86400000 : 0);
 }
+/* Expected attendance, not seats (estimate): typical fill for the league / team tier. */
+function evExpected(e) {
+  const t = (e.title || "") + " " + (e.venue || ""); const cap = e.cap || 0;
+  let f = 0.5, why = "typical fill for this event type";
+  if (e.kind === "nfl") { f = 0.95; why = "NFL games run near sellout"; }
+  else if (e.kind === "cfb") { f = 0.85; why = "college football at a large stadium"; }
+  else if (e.kind === "nba") { f = 0.9; why = "NBA average fill near 90%"; }
+  else if (e.kind === "mls") { f = 0.65; why = "MLS in a football stadium"; }
+  else if (e.kind === "mlb") { f = 0.7; why = "MLB average fill"; }
+  else if (e.kind === "ncaab") {
+    if (/WBB|women/i.test(t)) { f = 0.25; why = "women's college basketball typically draws about a quarter of seats"; }
+    else if (/Georgia Tech|McCamish/i.test(t)) { f = 0.65; why = "Georgia Tech men's basketball average"; }
+    else { f = 0.4; why = "mid-major men's college basketball average"; }
+  }
+  return { n: Math.round(cap * f), f, why };
+}
 function confEvents() {
   // today's scheduled games, people per venue hex for each hour (only applies when the selected day type is today's)
   const out = Array.from({ length: 24 }, () => ({}));
@@ -736,7 +769,7 @@ function confEvents() {
     if (!e.cap || e.lon == null) continue;
     let best = -1, bd = 1e9; for (const c of cen) { const d = Math.abs(c[0] - e.lon) + Math.abs(c[1] - e.lat); if (d < bd) { bd = d; best = c[2]; } }
     if (best < 0 || bd > 0.02) continue;
-    for (let h = 0; h < 24; h++) { const st = eventState(e, etMsAt(h)); const f = st === "progress" ? 0.8 : st === "arrivals" || st === "departures" ? 0.35 : 0; if (f) out[h][best] = (out[h][best] || 0) + e.cap * f; }
+    for (let h = 0; h < 24; h++) { const st = eventState(e, etMsAt(h)); const f = st === "progress" ? 0.8 : st === "arrivals" || st === "departures" ? 0.35 : 0; if (f) out[h][best] = (out[h][best] || 0) + evExpected(e).n * (st === "progress" ? 1 : 0.4); }
   }
   return out;
 }
@@ -757,10 +790,28 @@ async function confLoadDay(dt) {
   state._dayLoading = { dt, p };
   try { return await p; } finally { state._dayLoading = null; }
 }
+function confDistHex(name, lon, lat, rkm) {
+  state.distHex = state.distHex || {}; const key = name + "|" + rkm;
+  if (state.distHex[key]) return state.distHex[key];
+  const K = 111.32 * Math.cos(33.8 * Math.PI / 180); const ids = [];
+  for (const f of state.drawGeo.features) { const r = f.geometry.coordinates[0]; let x = 0, y = 0; for (let k = 0; k < r.length - 1; k++) { x += r[k][0]; y += r[k][1]; } x /= (r.length - 1); y /= (r.length - 1);
+    if (Math.hypot((x - lon) * K, (y - lat) * 111.32) <= rkm) ids.push(f.properties.i); }
+  return (state.distHex[key] = ids);
+}
+function confDistTotal(name, lon, lat, rkm, h) {
+  // plain people in the district at hour h: precomputed hex sums + today's events; same number for ring labels and district cards
+  const D = state.hours && (state.hours.dist || {})[name]; if (!D) return null;
+  let t = D[h] || 0; const ev = (state.evH || [])[h] || {};
+  for (const i of confDistHex(name, lon, lat, rkm)) t += ev[i] || 0;
+  return t;
+}
+function etHourNow() { return Number(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" }).format(new Date())) % 24; }
 function confDistrictNow(h) {
   if (!state.hours || !state.districts || !map.getSource("districts")) return;
-  const D = state.hours.dist || {};
-  for (const f of state.districts) { const a = D[f.properties.name]; if (a) f.properties.now = a[h]; }
+  const isNow = h === etHourNow() && (state.dayType || "weekday") === todayType();
+  const when = isNow ? "now" : "at " + formatHour(h).replace("Weekday ", "");
+  for (const f of state.districts) { const p = f.properties; const [lon, lat] = f.geometry.coordinates; const t = confDistTotal(p.name, lon, lat, Number(p.r) || 1.5, h);
+    if (t == null) { delete p.lab; continue; } p.now = Math.round(t); p.lab = "≈" + (t >= 9500 ? Math.round(t / 1000) + "k" : t >= 1000 ? (Math.round(t / 100) / 10) + "k" : Math.round(t / 10) * 10) + " " + when; }
   map.getSource("districts").setData({ type: "FeatureCollection", features: state.districts });
 }
 function confApply(h, dt) {
@@ -792,6 +843,17 @@ function relAutoSync(h) {
   if (!hint && inp) { hint = document.createElement("small"); hint.id = "rel-hint"; hint.style.cssText = "display:block;flex-basis:100%;font-size:11px;color:#c4b5fd;margin-top:2px"; inp.parentElement.append(hint); }
   if (hint) { hint.textContent = state.relManual != null ? "Your choice for this session" : state.relMode ? "Auto-on: night / low activity (" + Math.round(a.share * 100) + "% of the day's peak). Flip to override." : "Auto: turns on at night / low activity"; hint.hidden = false; }
 }
+
+function confRefreshCard() {
+  const c = document.getElementById("card"); if (!c || c.hidden) return;
+  const st = c.scrollTop; state._cardRefresh = true;
+  try {
+    const m = c.querySelector("[data-conf-hex]"); const d = c.querySelector("[data-intel]");
+    if (m && state.lastConf) openConf(state.lastConf.p, state.lastConf.lngLat);
+    else if (d) openIntelByName(d.dataset.intel);
+  } catch (err) {} finally { state._cardRefresh = false; }
+  c.scrollTop = st;
+}
 function confValueExpr(h) {
   const base = state.includeRes ? ["coalesce", ["get", "cv"], 0] : ["coalesce", ["get", "h" + h], 0];
   if (!state.relMode || !state.hours) return base;
@@ -806,17 +868,19 @@ function confFill(e) {
 function confLegendItems() {
   const t = confThr(); const f = (x) => String(x);
   const unit = state.relMode ? " (scaled to this hour)" : " per acre";
-  return [["#6b7280", "Closed / low (under " + f(t[0]) + ")"], [PRES_RAMP[0], f(t[0]) + " – " + f(t[1]) + unit], [PRES_RAMP[1], f(t[1]) + " – " + f(t[2])], [PRES_RAMP[2], f(t[2]) + " – " + f(t[3])], [PRES_RAMP[3], f(t[3]) + " – " + f(t[4])], [PRES_RAMP[4], f(t[4]) + " – " + f(t[5])], [PRES_RAMP[5], f(t[5]) + "+"]];
+  return [["#6b7280", "Closed / low (under " + f(t[0]) + ")"], [PRES_RAMP[0], f(t[0]) + " – " + f(t[1]) + unit], [PRES_RAMP[1], f(t[1]) + " – " + f(t[2])], [PRES_RAMP[2], f(t[2]) + " – " + f(t[3])], [PRES_RAMP[3], f(t[3]) + " – " + f(t[4])], [PRES_RAMP[4], f(t[4]) + " – " + f(t[5]) + " (estimate)"], [PRES_RAMP[5], f(t[5]) + "+ (estimate)"]];
 }
 function openConf(p, lngLat) {
   const h = state.scheduleHour == null ? 12 : state.scheduleHour, dt = state.dayType || "weekday";
   if (!state.confReady) { richCard("Hex cell", [irow("Activity", "Loading", "u", "Confluence data still loading.")]); return; }
+  state.lastConf = { p, lngLat };
   const ev = dt === state.hoursDt && dt === todayType() ? ((state.evH || [])[h] || {})[p.i] : 0;
   const r = ccHex(state.conf, p.i, p, ccCtx(state.timeCurves, h, dt), { res: !!state.includeRes, ev }); const acres = state.timeCurves.acres || 182;
   const r10 = (v) => fmtN(v >= 100 ? Math.round(v / 10) * 10 : Math.round(v));
   const nodes = [el("p", "kind", "Hex cell, about 182 acres · " + timeLabel())];
-  nodes.push(irow("Estimated people here", "≈" + r10(r.tot), "e", "Plain sum of the sources below at this hour, no boost applied. Residents at home are " + (state.includeRes ? "included (optional toggle on)." : "not counted.") + " Estimate, not a live count."));
-  nodes.push(irow("Overlap", r.kk > 1 ? "×" + r.factor.toFixed(2) + " (" + r.kk + " kinds)" : "×1 (one kind)", "e", "Confluence index = people × overlap (up to ×3 where several kinds of activity meet). It sets the map color and heat only, never the people count. Index here ≈" + r10(r.index) + " (" + (Math.round(r.index / acres * 10) / 10) + " per acre)."));
+  const lo = Math.max(0, r.tot - r.unc);
+  nodes.push(irow("Estimated people here", "≈" + r10(r.tot), "e", "Plain sum of the people sources below at this hour, no boost, no traffic. Workers are counted once (LODES jobs); shops, restaurants, bars, hospitals and the airport add only customers, visitors and travelers." + (r.unc >= 5 ? " Possible overlap with service-sector staff: ≈" + r10(r.unc) + ", so the range is ≈" + r10(lo) + "–" + r10(r.tot) + "." : "") + " Residents at home are " + (state.includeRes ? "included (optional toggle on)." : "not counted.") + " Estimate, not a live count."));
+  nodes.push(irow("Overlap", r.kk > 1 ? "×" + r.factor.toFixed(2) + " (" + r.kk + " kinds)" : "×1 (one kind)", "e", "Confluence index = (people + traffic signal) × overlap, up to ×3 where several kinds of activity meet. It sets the map color and heat only, never the people count. Index here ≈" + r10(r.index) + " (" + (Math.round(r.index / acres * 10) / 10) + " per acre)."));
   const mix = el("div", "mix"); const ent = Object.entries(r.g).sort((a, b) => b[1] - a[1]);
   for (const [k, v] of ent) {
     if (v < 0.5) continue; const m = CONF_META[k] || [k, "#888"];
@@ -826,25 +890,26 @@ function openConf(p, lngLat) {
   }
   if (!ent.length) nodes.push(irow("Open or active now", "Nothing", "e", "No open places, scheduled trains or workers expected here at this hour. Shown gray if the hex has sources at other hours."));
   nodes.push(mix);
-  if (r.all) nodes.push(irow("Places open at this hour", r.open + " of " + r.all, r.src[1] >= r.src[0] ? "o" : "e", "Hours: " + r.src[1] + " from OpenStreetMap opening_hours tags, " + r.src[2] + " from chain-typical brand hours, " + r.src[0] + " category-typical (estimate). Closed places add nothing." + (state.includeRes ? "" : " Hotels are counted only with the residents toggle.")));
-  if (p.hb) nodes.push(irow("Hospital beds", fmtN(p.hb), "e", "CMS Provider of Services Q1 2025. Visitors 0.6 per bed 11 AM–8 PM, outpatients 0.5 per bed weekdays 8 AM–6 PM, overnight floor 0.1 per bed. Staff are already in the LODES jobs. Estimate."));
+  if (r.traffic >= 0.5) nodes.push(irow("Traffic signal (not people)", "≈" + r10(r.traffic), "m", "GDOT annual average daily traffic 2023, inner counties only, hour share from ATUS 2021–24 time in cars. Feeds the color/overlap index only; vehicles are never counted as people here. 0.01 per vehicle-hour, each named road once, capped at 300,000 vehicles/day per hex."));
+  if (r.all) nodes.push(irow("Places open at this hour", r.open + " of " + r.all, r.src[1] >= r.src[0] ? "o" : "e", "Hours: " + r.src[1] + " from OpenStreetMap opening_hours tags, " + r.src[2] + " from chain-typical brand hours, " + r.src[0] + " category-typical (estimate). Closed places add nothing. Place weights are customers only: about 15–20% of each busy-hour weight is treated as staff and left to the jobs layer. Bars follow an hour/day curve that peaks late Friday and Saturday." + (state.includeRes ? "" : " Hotels are counted only with the residents toggle.")));
+  if (p.hb) nodes.push(irow("Hospital beds", fmtN(p.hb), "e", "CMS Provider of Services Q1 2025. People = visitors by hours: 0.6 per bed 11 AM–8 PM, outpatients 0.5 per bed weekdays 8 AM–6 PM, overnight floor 0.1 per bed. Staff are in the LODES jobs, not here. Estimate."));
   if (state.conf.tr[String(p.i)]) nodes.push(irow("MARTA rail", "Scheduled trains", "s", "From the MARTA GTFS schedule only: there is no free station ridership feed, so this is trains × 15 people per train-hour (estimate)."));
-  if (state.conf.air[String(p.i)]) nodes.push(irow("Airport terminal", "≈" + r10(r.g.air || 0) + " travelers", "e", "ATL 2024 passengers (≈315k a day) × about 2 hours in the terminal, spread over 5 AM–11 PM and split across terminals and concourses. Estimate."));
-  if (p.ta) nodes.push(irow("Traffic corridors", fmtN(p.ta) + " vehicles/day crossing", "m", "GDOT annual average daily traffic 2023. Covers the inner counties only. Hour share from ATUS 2021–24 time in cars (estimate). One small ingredient (0.01 per vehicle-hour, each named road once, capped at 300,000 vehicles/day per hex), not congestion."));
+  if (state.conf.air[String(p.i)]) nodes.push(irow("Airport terminal", "≈" + r10(r.g.air || 0) + " travelers", "e", "≈315k ATL passengers a day (July 2026 airport traffic report) × about 2 hours in the terminal, spread by an hourly bank curve: low 1–4 AM, first bank 6–8 AM, steady midday, evening peak 4–7 PM. Travelers only; airport staff are in the jobs layer. Estimate."));
+  if (ev) nodes.push(irow("Scheduled event", "≈" + r10(ev) + " attendees", "e", "Expected attendance, not seats: typical fill for the league or team tier (e.g. NFL ~95%, NBA ~90%, women's college basketball ~25%), all of it while the game is on and 40% in the arrival and departure windows. Estimate."));
   nodes.push(irow("Jobs / students", fmtN(p.j || 0) + " / " + fmtN((p.s || 0) + (p.u || 0)), "e", "LODES 2024 work sites and NCES/IPEDS enrollment. College headcount is scaled by the ATUS share of students in class (peaks near 14%), so a 50,000-student campus shows a few thousand at once."));
   nodes.push(irow("Residents", fmtN(p.r || 0), state.includeRes ? "m" : "u", state.includeRes ? "Census 2020 blocks, included because the optional toggle is on." : "Census 2020 blocks. Not part of the default (residents at home are not a destination)."));
+  const mark = el("span"); mark.dataset.confHex = String(p.i); mark.hidden = true; nodes.push(mark);
   richCard("≈" + r10(r.tot) + " people here", nodes.concat(districtLink(districtAt(lngLat.lng, lngLat.lat))));
 }
 function confDistrict(c, rkm) {
   const dt = state.dayType || "weekday"; const h0 = state.scheduleHour == null ? 12 : state.scheduleHour;
-  const P = state.drawPts.filter((f) => kmBetween(c.geometry.coordinates[0], c.geometry.coordinates[1], f.lon, f.lat) <= rkm);
-  const D = state.hours && state.hoursDt === dt ? (state.hours.dist || {})[c.properties.name] : null;
-  const ev = state.evH || []; const out = [];
+  const [lon, lat] = c.geometry.coordinates; const name = c.properties.name;
+  const ids = confDistHex(name, lon, lat, rkm); const ev = state.evH || []; const out = [];
+  const fileOk = state.hours && state.hoursDt === dt && (state.hours.dist || {})[name] && !state.includeRes;
   for (let h = 0; h < 24; h++) {
     let t = 0; const g = {};
-    if (D && h !== h0 && !state.includeRes) t = D[h];
-    else { const ctx = ccCtx(state.timeCurves, h, dt); for (const f of P) { const r = ccHex(state.conf, f.p.i, f.p, ctx, { res: !!state.includeRes, ev: (ev[h] || {})[f.p.i] }); t += r.tot; for (const k in r.g) g[k] = (g[k] || 0) + r.g[k]; } }
-    if (D && h !== h0 && !state.includeRes) for (const f of P) t += (ev[h] || {})[f.p.i] || 0;
+    if (fileOk) t = confDistTotal(name, lon, lat, rkm, h);
+    if (h === h0 || !fileOk) { const ctx = ccCtx(state.timeCurves, h, dt); let tt = 0; for (const i of ids) { const f = state.conf.byI[i]; if (!f) continue; const r = ccHex(state.conf, i, f.properties, ctx, { res: !!state.includeRes, ev: (ev[h] || {})[i] }); tt += r.tot; for (const k in r.g) g[k] = (g[k] || 0) + r.g[k]; } if (!fileOk) t = tt; }
     out.push({ t, g });
   }
   return out;
@@ -1091,6 +1156,7 @@ function applyTime() {
   map.setPaintProperty("draw", "fill-opacity", presOpacity(e, k));
   ensureDrawHeat().then((ok) => { if (ok && map.getLayer("draw-heat")) { map.setPaintProperty("draw-heat", "heatmap-weight", heatWeight(presExpr(state.scheduleHour == null ? 12 : state.scheduleHour, state.dayType || "weekday"))); map.setPaintProperty("draw-heat", "heatmap-opacity", ["interpolate", ["linear"], ["zoom"], 7, 0.95 * k, 9.6, 0.9 * k, 10.6, 0.35 * k, 11.2, 0]); } });
   const lab = document.getElementById("when-label"); if (lab) lab.textContent = timeLabel();
+  confRefreshCard();
   renderLegend();
 }
 function presenceBreakdown(p) {
@@ -2552,7 +2618,7 @@ function renderLegend() {
   const destOn = DEST_IDS.filter((id) => layerOn(id) && !dim.has(id));
   const aoiOn = AOI_IDS.filter((id) => layerOn(id) && !dim.has(id));
   const blocks = {
-    draw: () => state.timeCurves ? legendBlock((state.relMode ? "Confluence relative to this hour's peak" + (state.relManual == null && state.relNight ? " (auto at night)" : "") + ", " : "Activity confluence index, ") + timeLabel(), "Where people go at this hour: workers (LODES 2024 × ATUS curves), K-12 in bell hours, college classes, shops, restaurants, nightlife, venues, parks and gyms only while open (OSM hours, else chain hours, else category-typical), hospital visitors by visiting hours, scheduled MARTA trains (schedule only, no ridership), airport travelers, traffic corridors (inner counties only, one small ingredient) and today's scheduled games. Color = people × overlap (up to ×3 where kinds meet), on one fixed scale for all hours; tap a hex for the plain people estimate. Gray = sources here but closed or low now. No hex = no mapped sources (unknown, not zero). Residents and hotel guests excluded unless toggled. Estimate, not a live count.",
+    draw: () => state.timeCurves ? legendBlock((state.relMode ? "Confluence relative to this hour's peak" + (state.relManual == null && state.relNight ? " (auto at night)" : "") + ", " : "Activity confluence index, ") + timeLabel(), "Where people go at this hour: workers (LODES 2024 × ATUS curves), K-12 in bell hours, college classes, shops, restaurants, nightlife, venues, parks and gyms only while open (OSM hours, else chain hours, else category-typical), hospital visitors by visiting hours, scheduled MARTA trains (schedule only, no ridership), airport travelers, bars on a late-Friday/Saturday curve and today's scheduled games at expected attendance. Places count customers only (staff are counted once, in jobs). Traffic corridors (inner counties) tint the color but are never counted as people. Color = (people + traffic signal) × overlap (up to ×3 where kinds meet), on one fixed scale for all hours; tap a hex for the plain people estimate. Gray = sources here but closed or low now. No hex = no mapped sources (unknown, not zero). Residents and hotel guests excluded unless toggled. Estimate, not a live count.",
       confLegendItems(), "Estimate · hours: OSM opening_hours, else chain brand hours, else category-typical · ATUS 2021–24 · LODES 2024 · NCES · IPEDS · CMS · MARTA GTFS · ATL 2024 passengers · GDOT AADT 2023")
       : legendBlock("Daytime draw, people per acre", "Jobs + K-12 + college enrollment. Estimate.", [[DRAW_RAMP[2], "5 – 15"], [DRAW_RAMP[4], "40 – 100"]], "LODES 2024 · NCES · IPEDS"),
     dest: () => legendBlock("Where people go", "Size is the measured draw. Gray fill means size unknown, not zero. Station boardings and event listings: unknown until connected.",

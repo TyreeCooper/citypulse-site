@@ -296,7 +296,10 @@ body:not(.has-time) #when, body:not(.has-time) #m-time-btn { display: none !impo
 #card .tag.p { background: #3d3410; color: #fde68a; }
 #card .tag.o { background: #1f2f2a; color: #b5e3cf; }
 #card .mix { margin: 4px 0 8px; }
-#card .mixrow { display: grid; grid-template-columns: 58px 1fr 34px; gap: 8px; align-items: center; font-size: 11.5px; margin: 3px 0; }
+#card .mixrow { display: grid; grid-template-columns: minmax(118px, 46%) minmax(40px, 1fr) minmax(52px, auto); gap: 8px; align-items: center; font-size: 11.5px; margin: 4px 0; }
+#card .mixrow b { line-height: 1.25; overflow-wrap: anywhere; }
+#card .mixrow em { white-space: nowrap; }
+@media (max-width: 640px) { #card .mixrow { grid-template-columns: minmax(128px, 50%) minmax(36px, 1fr) minmax(56px, auto); font-size: 12px; } }
 #card .mixrow b { color: #cbd5e1; font-weight: 500; }
 #card .mixrow em { font-style: normal; color: #9aa6b2; text-align: right; }
 #card .mixbar { height: 7px; background: rgba(255,255,255,0.08); border-radius: 99px; overflow: hidden; }
