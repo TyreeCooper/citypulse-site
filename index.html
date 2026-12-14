@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>CityPulse ATL</title>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
-  <link rel="stylesheet" href="app.css?v=18" />
+  <link rel="stylesheet" href="app.css?v=19" />
 </head>
 <body>
   <div id="map"></div>
@@ -78,7 +78,7 @@
     <div id="dock-head"><strong id="dock-title">Legend</strong><button type="button" id="dock-close" aria-label="Close">&times;</button></div>
     <div id="legend" class="glass" aria-live="polite"></div>
     <label id="when" class="glass when">
-      <span class="when-top"><span id="when-label">Weekday 12:00 PM</span><select id="when-day" aria-label="Day type"><option value="weekday">Weekday</option><option value="saturday">Saturday</option><option value="sunday">Sunday</option><option value="holiday">Holiday</option></select></span>
+      <span class="when-top"><span id="when-label">Loading…</span><select id="when-day" aria-label="Day type"><option value="weekday">Weekday</option><option value="saturday">Saturday</option><option value="sunday">Sunday</option><option value="holiday">Holiday</option></select></span>
       <input id="when-range" type="range" min="0" max="23" value="12" step="1" aria-label="Weekday hour, Eastern time" />
       <span class="ticks" aria-hidden="true"><i>6a</i><i>12p</i><i>6p</i></span>
       <small>People layer: estimate from time-use curves, not a live count. Transit dots: weekday GTFS schedule, not boardings.</small>
@@ -155,6 +155,6 @@
       document.addEventListener("keydown", function (e) { if (e.key === "Escape") { closeAll(); b.classList.remove("m-search-open"); } });
     })();
   </script>
-  <script src="app.js?v=18"></script>
+  <script src="app.js?v=19"></script>
 </body>
 </html>
