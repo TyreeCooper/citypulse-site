@@ -2845,3 +2845,213 @@ setInterval(poll, 12000);
 document.addEventListener("keydown", (event) => {
   if (event.key === "/" && document.activeElement !== search) { event.preventDefault(); search.focus(); }
 });
+
+
+/* ===== ATL-INTL (isolated subsystem, v24). Reads only data/atl_intl/*.json. Demand-only, historical baseline. ===== */
+(function () {
+  "use strict";
+  var AI = { on: false, tab: "now", range: "6h", data: null, lastOk: null, err: null, timer: null, exp: true };
+  var BASE = "data/atl_intl/";
+  var TERM = {"type":"FeatureCollection","attribution":"\u00a9 OpenStreetMap contributors (ODbL)","features":[{"type":"Feature","properties":{"k":"concourse_e","name":"Concourse E","osm":"way/24445175"},"geometry":{"type":"Polygon","coordinates":[[[-84.42593,33.63725],[-84.42593,33.63746],[-84.42593,33.63816],[-84.42593,33.63852],[-84.42593,33.63903],[-84.42593,33.6396],[-84.42593,33.6402],[-84.42593,33.64023],[-84.4261,33.64023],[-84.42619,33.64028],[-84.42635,33.64037],[-84.42635,33.64038],[-84.42635,33.64042],[-84.42679,33.64042],[-84.42679,33.64088],[-84.42635,33.64088],[-84.42635,33.64092],[-84.42628,33.64096],[-84.4261,33.64104],[-84.42602,33.64104],[-84.42602,33.64113],[-84.42593,33.64113],[-84.42593,33.64144],[-84.42593,33.64203],[-84.42593,33.64267],[-84.42593,33.64334],[-84.42593,33.64366],[-84.42593,33.64378],[-84.42576,33.64378],[-84.42573,33.64378],[-84.42566,33.64378],[-84.42566,33.64378],[-84.42557,33.64378],[-84.42557,33.64377],[-84.42555,33.64312],[-84.42555,33.64272],[-84.42554,33.6422],[-84.42553,33.64175],[-84.42517,33.64174],[-84.42517,33.64107],[-84.425,33.64107],[-84.425,33.64098],[-84.42484,33.64098],[-84.42484,33.64104],[-84.42479,33.64104],[-84.42475,33.64104],[-84.42475,33.64098],[-84.42433,33.64098],[-84.42433,33.6408],[-84.42431,33.6408],[-84.42363,33.6408],[-84.42363,33.64082],[-84.42359,33.64082],[-84.42354,33.64082],[-84.42354,33.6408],[-84.42322,33.64079],[-84.42322,33.64082],[-84.42319,33.64082],[-84.42309,33.64082],[-84.42309,33.64101],[-84.423,33.64101],[-84.423,33.64098],[-84.42295,33.64098],[-84.42296,33.64048],[-84.42299,33.64048],[-84.42346,33.64048],[-84.42346,33.64046],[-84.42351,33.64046],[-84.42357,33.64046],[-84.42357,33.64048],[-84.4241,33.64049],[-84.4241,33.64046],[-84.42414,33.64046],[-84.4242,33.64046],[-84.4242,33.64049],[-84.42431,33.64049],[-84.42433,33.64049],[-84.42433,33.6403],[-84.425,33.6403],[-84.425,33.6402],[-84.42517,33.6402],[-84.42517,33.63996],[-84.42517,33.6398],[-84.42517,33.63964],[-84.42531,33.63964],[-84.42554,33.63964],[-84.42555,33.63964],[-84.42556,33.6391],[-84.42556,33.63868],[-84.42556,33.63813],[-84.42556,33.63768],[-84.42557,33.63746],[-84.42557,33.63726],[-84.42557,33.63725],[-84.42575,33.63725],[-84.42593,33.63725]]]}},{"type":"Feature","properties":{"k":"concourse_f","name":"Concourse F","osm":"way/169784353"},"geometry":{"type":"Polygon","coordinates":[[[-84.42006,33.63756],[-84.42006,33.63775],[-84.42006,33.63825],[-84.42006,33.63888],[-84.42006,33.6395],[-84.42006,33.63997],[-84.42006,33.64008],[-84.42012,33.6401],[-84.42023,33.64015],[-84.42023,33.6405],[-84.42006,33.64052],[-84.42006,33.64066],[-84.42007,33.64103],[-84.42007,33.64113],[-84.42006,33.64121],[-84.41989,33.64107],[-84.4198,33.641],[-84.41976,33.64094],[-84.41973,33.64086],[-84.41971,33.64077],[-84.4197,33.6407],[-84.41965,33.64062],[-84.41957,33.64057],[-84.41945,33.64053],[-84.41945,33.64031],[-84.41945,33.64028],[-84.41945,33.64016],[-84.41874,33.64016],[-84.41874,33.64011],[-84.41874,33.64003],[-84.41898,33.64003],[-84.41898,33.63996],[-84.41899,33.63993],[-84.41902,33.63993],[-84.41902,33.63987],[-84.4191,33.63967],[-84.41915,33.63967],[-84.41914,33.63962],[-84.4192,33.63962],[-84.4192,33.63956],[-84.41927,33.63955],[-84.41927,33.63943],[-84.41927,33.63927],[-84.41939,33.63927],[-84.41939,33.63924],[-84.41939,33.63921],[-84.41952,33.63921],[-84.41952,33.63908],[-84.41951,33.63908],[-84.41952,33.63894],[-84.41955,33.63894],[-84.41955,33.63865],[-84.41967,33.63866],[-84.41967,33.63852],[-84.41965,33.63852],[-84.41965,33.63851],[-84.41965,33.63795],[-84.41965,33.63793],[-84.41967,33.63793],[-84.41967,33.63775],[-84.41967,33.63773],[-84.41967,33.63756],[-84.41975,33.63756],[-84.41975,33.63747],[-84.4198,33.63747],[-84.41983,33.63747],[-84.41992,33.63747],[-84.41992,33.63751],[-84.41992,33.63753],[-84.41995,33.63753],[-84.41995,33.63756],[-84.42006,33.63756]]]}},{"type":"Feature","properties":{"k":"intl_terminal","name":"Maynard H. Jackson Jr. International Terminal","osm":"way/328278997"},"geometry":{"type":"Polygon","coordinates":[[[-84.41729,33.64052],[-84.41734,33.64047],[-84.41734,33.64044],[-84.4173,33.6404],[-84.41754,33.6402],[-84.41754,33.64016],[-84.41754,33.64015],[-84.41757,33.64015],[-84.41757,33.64011],[-84.41779,33.64011],[-84.41801,33.64011],[-84.41801,33.64017],[-84.41874,33.64016],[-84.41945,33.64016],[-84.41945,33.64028],[-84.41945,33.64031],[-84.41945,33.64053],[-84.4193,33.64053],[-84.41904,33.64053],[-84.41899,33.64053],[-84.41892,33.64053],[-84.41872,33.64053],[-84.4187,33.64053],[-84.41819,33.64052],[-84.41817,33.64052],[-84.41816,33.64052],[-84.41768,33.64052],[-84.41765,33.64052],[-84.41729,33.64052]]]}}]};
+  var PMF = { 30: .10, 45: .25, 60: .27, 75: .18, 90: .10, 105: .06, 120: .04 }, SHARE = 0.35;
+  var LSK = "atlintl_manual_v1";
+  var fmtT = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" });
+  var fmtDT = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  function el(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
+  function T(s) { return s ? fmtT.format(new Date(s)) + " ET" : "unknown"; }
+  function DT(s) { return s ? fmtDT.format(new Date(s)) + " ET" : "unknown"; }
+  function ageMin(s) { return s ? (Date.now() - new Date(s).getTime()) / 60000 : null; }
+  function ageTxt(s) { var a = ageMin(s); if (a == null) return "age unknown"; if (a < 1) return "<1 min old"; if (a < 90) return Math.round(a) + " min old"; if (a < 2880) return (a / 60).toFixed(1) + " h old"; return (a / 1440).toFixed(1) + " days old"; }
+  function rng(lo, b, hi) { return (b == null) ? "unknown" : (lo != null && hi != null ? lo + "–" + hi + " (base " + b + ")" : String(b)); }
+  function N(v) { return v == null ? "unknown" : Math.round(v).toLocaleString("en-US"); }
+  function srcStatus(s) {
+    if (!s) return "unknown";
+    if (s.kind === "manual") return "manual";
+    var a = ageMin(s.source_as_of);
+    if (a == null) return s.error ? "error" : "unknown";
+    if (s.kind === "historical") return a <= s.stale_after_min ? "historical" : "historical (lagging)";
+    return a <= s.stale_after_min ? "live" : (a <= s.offline_after_min ? "stale" : "offline");
+  }
+  // ---------- manual operator-observed entries (browser-local only) ----------
+  function manual() { try { var l = JSON.parse(localStorage.getItem(LSK) || "[]"); var cut = Date.now() - 6 * 3600e3; return l.filter(function (e) { return new Date(e.landing_utc).getTime() >= cut; }); } catch (e) { return []; } }
+  function saveManual(l) { try { localStorage.setItem(LSK, JSON.stringify(l)); } catch (e) {} }
+  function nudgeFor(binStart, minutes) {
+    var s = new Date(binStart).getTime(), e = s + minutes * 60000, v = 0, any = false;
+    manual().forEach(function (m) { if (!m.pax_est) return; var t = new Date(m.landing_utc).getTime(); for (var off in PMF) { var r = t + off * 60000; if (r >= s && r < e) { v += m.pax_est * PMF[off] * SHARE; any = true; } } });
+    return any ? Math.round(v) : 0;
+  }
+  // ---------- DOM ----------
+  var btn = el("button", null, "✈"); btn.type = "button"; btn.id = "atlintl-btn"; btn.title = "ATL-INTL: international terminal demand (historical baseline)"; btn.setAttribute("aria-label", "ATL international terminal panel"); btn.setAttribute("aria-pressed", "false");
+  var fl = document.getElementById("float"); var lb = document.getElementById("layers-btn");
+  if (fl) fl.insertBefore(btn, lb || null);
+  var P = el("aside", "glass"); P.id = "atlintl"; P.hidden = true; P.setAttribute("aria-label", "ATL international terminal demand");
+  P.innerHTML = '<div class="ai-head"><button type="button" class="ai-grab" aria-label="Expand or collapse"></button><div class="ai-title"><strong>ATL-INTL</strong> <span class="ai-sub">Intl Terminal pickup demand</span></div><span class="ai-pill" id="ai-pill">…</span><button type="button" class="ai-x" id="ai-min" aria-label="Collapse">–</button><button type="button" class="ai-x" id="ai-close" aria-label="Close ATL-INTL">×</button></div>' +
+    '<div id="ai-banner" class="ai-banner"></div>' +
+    '<nav class="ai-tabs" role="tablist"><button data-t="now" class="on">Now</button><button data-t="day">Day</button><button data-t="flights">Flights</button><button data-t="ctx">Context</button><button data-t="data">Data</button></nav>' +
+    '<div id="ai-body" class="ai-body"></div>';
+  document.body.appendChild(P);
+  var body = P.querySelector("#ai-body"), pill = P.querySelector("#ai-pill"), banner = P.querySelector("#ai-banner");
+  P.querySelector(".ai-tabs").addEventListener("click", function (ev) { var b = ev.target.closest("button"); if (!b) return; AI.tab = b.dataset.t; P.querySelectorAll(".ai-tabs button").forEach(function (x) { x.classList.toggle("on", x === b); }); setExp(true); render(); });
+  P.querySelector("#ai-close").addEventListener("click", function () { toggle(false); });
+  P.querySelector("#ai-min").addEventListener("click", function () { setExp(!AI.exp); });
+  P.querySelector(".ai-grab").addEventListener("click", function () { setExp(!AI.exp); });
+  function setExp(v) { AI.exp = v; P.classList.toggle("ai-collapsed", !v); document.body.classList.toggle("atlintl-exp", v && AI.on); P.querySelector("#ai-min").textContent = v ? "–" : "+"; }
+  btn.addEventListener("click", function () { toggle(!AI.on); });
+  // collapse the sheet when a map card opens on small screens, so taps/cards stay usable
+  var card = document.getElementById("card");
+  if (card && window.MutationObserver) new MutationObserver(function () { if (AI.on && !card.hidden && window.innerWidth <= 800) setExp(false); }).observe(card, { attributes: true, attributeFilter: ["hidden"] });
+  // ---------- map overlay (own source/layers only) ----------
+  function addLayers() {
+    try {
+      if (map.getSource("atlintl-term")) return;
+      map.addSource("atlintl-term", { type: "geojson", data: TERM });
+      map.addLayer({ id: "atlintl-fill", type: "fill", source: "atlintl-term", paint: { "fill-color": ["match", ["get", "k"], "intl_terminal", "#f472b6", "#a78bfa"], "fill-opacity": ["match", ["get", "k"], "intl_terminal", 0.55, 0.22] } });
+      var cf = TERM.features.filter(function (x) { return x.properties.k === "intl_terminal"; })[0];
+      if (cf) { var cc = cf.geometry.coordinates[0], cx = 0, cy = 0; cc.forEach(function (p) { cx += p[0]; cy += p[1]; }); map.addSource("atlintl-pt", { type: "geojson", data: { type: "Feature", properties: {}, geometry: { type: "Point", coordinates: [cx / cc.length, cy / cc.length] } } });
+        map.addLayer({ id: "atlintl-ring", type: "circle", source: "atlintl-pt", paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 7, 14, 16, 16, 26], "circle-color": "rgba(244,114,182,0.18)", "circle-stroke-color": "#f472b6", "circle-stroke-width": 3 } }); }
+      map.addLayer({ id: "atlintl-line", type: "line", source: "atlintl-term", paint: { "line-color": ["match", ["get", "k"], "intl_terminal", "#f9a8d4", "#c4b5fd"], "line-width": ["match", ["get", "k"], "intl_terminal", 3, 1.5] } });
+      setVis();
+    } catch (e) { }
+  }
+  function setVis() { ["atlintl-fill", "atlintl-line", "atlintl-ring"].forEach(function (id) { if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", AI.on ? "visible" : "none"); }); if (mk) mk.getElement().style.display = AI.on ? "" : "none"; }
+  var mk = null;
+  function addMarker() {
+    if (mk || typeof maplibregl === "undefined") return;
+    var f = TERM.features.filter(function (x) { return x.properties.k === "intl_terminal"; })[0]; if (!f) return;
+    var c = f.geometry.coordinates[0], x = 0, y = 0; c.forEach(function (p) { x += p[0]; y += p[1]; }); x /= c.length; y /= c.length;
+    var m = el("div", "ai-mk", "Intl Terminal pickup"); m.title = "International Terminal rideshare pickup: arrivals level, doors A1–A3 (per atl.com)"; m.style.pointerEvents = "none";
+    mk = new maplibregl.Marker({ element: m, anchor: "bottom", offset: [0, -22] }).setLngLat([x, y]).addTo(map);
+  }
+  map.on("style.load", function () { addLayers(); });
+  map.on("idle", function () { if (AI.on && !map.getSource("atlintl-term")) addLayers(); });
+  if (map.isStyleLoaded()) addLayers(); else map.once("load", addLayers);
+  function toggle(v) {
+    AI.on = v; P.hidden = !v; btn.setAttribute("aria-pressed", String(v)); btn.classList.toggle("on", v);
+    document.body.classList.toggle("atlintl-open", v); setExp(v ? (window.innerWidth > 800 ? true : AI.exp) : AI.exp);
+    addLayers(); addMarker(); setVis();
+    if (v) { load(); if (!AI.timer) AI.timer = setInterval(load, 300000); var mob = window.innerWidth <= 800; map.flyTo({ center: [-84.4205, 33.6403], zoom: mob ? 13.6 : 14.4, duration: 800, offset: mob ? [-27, -Math.round((window.innerHeight * 0.46 - 110) / 2)] : [-115, 0] }); }
+    else if (AI.timer) { clearInterval(AI.timer); AI.timer = null; }
+  }
+  document.addEventListener("visibilitychange", function () { if (AI.on && document.visibilityState === "visible") load(); });
+  // ---------- data ----------
+  function getJ(n) { return fetch(BASE + n + "?t=" + Math.floor(Date.now() / 60000), { cache: "no-store" }).then(function (r) { if (!r.ok) throw new Error(n + " HTTP " + r.status); return r.json(); }); }
+  function load() {
+    Promise.all(["manifest.json", "intl_forecast.json", "intl_flights.json", "airport_context.json", "source_health.json"].map(getJ)).then(function (a) {
+      AI.data = { man: a[0], fc: a[1], fl: a[2], ctx: a[3], sh: a[4] }; AI.lastOk = Date.now(); AI.err = null; render();
+    }).catch(function (e) { AI.err = String(e && e.message || e); render(); });
+  }
+  // ---------- chart ----------
+  function chart(cv, bins, minutes) {
+    var dpr = window.devicePixelRatio || 1, W = cv.clientWidth || 320, H = cv.clientHeight || 150;
+    cv.width = W * dpr; cv.height = H * dpr; var g = cv.getContext("2d"); g.scale(dpr, dpr); g.clearRect(0, 0, W, H);
+    var L = 34, R = 6, Tp = 8, B = 22, now = Date.now();
+    var arrK = minutes === 60 ? 1 : 1;
+    var mx = 1; bins.forEach(function (b) { var a = b.onboard_arrivals; mx = Math.max(mx, b.eligible_releases_high || 0, (a && a.base) || 0, (b.eligible_releases_base || 0) + nudgeFor(b.bin_start, minutes)); });
+    var n = bins.length, bw = (W - L - R) / n; function y(v) { return Tp + (H - Tp - B) * (1 - v / mx); }
+    g.font = "10px system-ui, sans-serif"; g.fillStyle = "#8b949e"; g.strokeStyle = "rgba(139,148,158,.25)"; g.lineWidth = 1;
+    [0, .5, 1].forEach(function (f) { var v = Math.round(mx * f), yy = y(v); g.beginPath(); g.moveTo(L, yy); g.lineTo(W - R, yy); g.stroke(); g.fillText(String(v), 2, yy + 3); });
+    bins.forEach(function (b, i) {
+      var x = L + i * bw, past = new Date(b.bin_end).getTime() <= now, a = b.onboard_arrivals;
+      if (a && a.base != null) { g.fillStyle = past ? "rgba(100,116,139,.18)" : "rgba(148,163,184,.38)"; g.fillRect(x + 1, y(a.base * arrK), Math.max(1, bw - 2), y(0) - y(a.base * arrK)); }
+      if (b.eligible_releases_base == null) { g.fillStyle = "rgba(245,158,11,.25)"; g.fillRect(x, Tp, bw, H - Tp - B); }
+    });
+    g.beginPath(); var st = false;
+    bins.forEach(function (b, i) { if (b.eligible_releases_high == null) return; var x = L + (i + .5) * bw; if (!st) { g.moveTo(x, y(b.eligible_releases_high)); st = true; } else g.lineTo(x, y(b.eligible_releases_high)); });
+    for (var i = n - 1; i >= 0; i--) { var b = bins[i]; if (b.eligible_releases_low == null) continue; g.lineTo(L + (i + .5) * bw, y(b.eligible_releases_low)); }
+    g.closePath(); g.fillStyle = "rgba(244,114,182,.22)"; if (st) g.fill();
+    g.beginPath(); st = false; g.strokeStyle = "#f472b6"; g.lineWidth = 2;
+    bins.forEach(function (b, i) { if (b.eligible_releases_base == null) { st = false; return; } var x = L + (i + .5) * bw, yy = y(b.eligible_releases_base); if (!st) { g.moveTo(x, yy); st = true; } else g.lineTo(x, yy); }); g.stroke();
+    var anyN = false; g.beginPath(); st = false; g.strokeStyle = "#a78bfa"; g.setLineDash([4, 3]);
+    bins.forEach(function (b, i) { if (b.eligible_releases_base == null) return; var nv = nudgeFor(b.bin_start, minutes); if (nv) anyN = true; var x = L + (i + .5) * bw, yy = y(b.eligible_releases_base + nv); if (!st) { g.moveTo(x, yy); st = true; } else g.lineTo(x, yy); });
+    if (anyN) g.stroke(); g.setLineDash([]);
+    var nx = (now - new Date(bins[0].bin_start).getTime()) / (minutes * 60000); if (nx >= 0 && nx <= n) { g.strokeStyle = "#38bdf8"; g.lineWidth = 1.5; g.beginPath(); g.moveTo(L + nx * bw, Tp); g.lineTo(L + nx * bw, H - B); g.stroke(); }
+    g.fillStyle = "#8b949e"; var every = Math.max(1, Math.round(n / 6));
+    bins.forEach(function (b, i) { if (i % every) return; g.fillText(fmtT.format(new Date(b.bin_start)).replace(":00", "").replace(" ", ""), L + i * bw, H - 6); });
+  }
+  function legend() { return '<div class="ai-leg"><span><i style="background:rgba(148,163,184,.6)"></i>CBP-covered arrivals (historical baseline)</span><span><i style="background:#f472b6"></i>Modeled curb release, local (scenario) + range</span><span><i style="background:#a78bfa"></i>+ your board entries</span><span><i style="background:rgba(245,158,11,.5)"></i>unknown</span></div>'; }
+  // ---------- render ----------
+  function row(k, v, cls) { return '<div class="ai-row' + (cls ? " " + cls : "") + '"><span>' + k + '</span><b>' + v + '</b></div>'; }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function render() {
+    if (!AI.on) return;
+    var D = AI.data;
+    if (!D) { body.innerHTML = '<p class="ai-muted">' + (AI.err ? "Could not load ATL-INTL data (" + esc(AI.err) + "). Unknown." : "Loading…") + "</p>"; return; }
+    var fc = D.fc, sh = D.sh.sources, ctx = D.ctx;
+    var st = fc.action && fc.action.state; pill.textContent = st || "UNKNOWN"; pill.className = "ai-pill s-" + (st || "unk").toLowerCase();
+    var bn = [];
+    bn.push('<div class="b-hist">NOT LIVE · historical baseline from CBP passport-control counts (latest service date ' + esc(fc.cbp_latest_service_date || "unknown") + ', ' + (fc.cbp_lag_days == null ? "lag unknown" : fc.cbp_lag_days + " days behind") + '). No live flight feed exists for free. Demand only; driver supply unknown.</div>');
+    if (AI.err) bn.push('<div class="b-off">Refresh failed (' + esc(AI.err) + '). Showing the last data loaded ' + ageTxt(new Date(AI.lastOk).toISOString()) + '.</div>');
+    var exp = new Date(fc.valid_until).getTime() < Date.now(); if (exp) bn.push('<div class="b-stale">Forecast expired: generated ' + DT(fc.generated_at_utc) + ' (' + ageTxt(fc.generated_at_utc) + '). Confidence downgraded until the next refresh.</div>');
+    ["awc_metar", "faa_nas", "adsb_lol"].forEach(function (k) { var s = srcStatus(sh[k]); if (s === "stale" || s === "offline" || s === "unknown" || s === "error") bn.push('<div class="b-' + (s === "stale" ? "stale" : "off") + '">' + esc(sh[k].name) + ': ' + s + ' (as of ' + DT(sh[k].source_as_of) + ', ' + ageTxt(sh[k].source_as_of) + ')</div>'); });
+    banner.innerHTML = bn.join("");
+    var h = "";
+    var b15 = fc.bins_15min.filter(function (b) { return new Date(b.bin_end).getTime() > Date.now(); });
+    if (AI.tab === "now") {
+      var nx = b15.slice(0, 6), unk = nx.some(function (b) { return b.eligible_releases_base == null; });
+      function sum(k) { return unk ? null : nx.reduce(function (a, b) { return a + (b[k] || 0); }, 0); }
+      var arr = nx.every(function (b) { return b.onboard_arrivals; }) ? nx.reduce(function (a, b) { return [a[0] + b.onboard_arrivals.low, a[1] + b.onboard_arrivals.base, a[2] + b.onboard_arrivals.high]; }, [0, 0, 0]) : null;
+      var nud = nx.reduce(function (a, b) { return a + nudgeFor(b.bin_start, 15); }, 0);
+      var pk = null; b15.forEach(function (b) { if (b.eligible_releases_base != null && (!pk || b.eligible_releases_base > pk.eligible_releases_base)) pk = b; });
+      h += '<div class="ai-state"><b>' + esc(st || "UNKNOWN") + '</b> · ' + esc(fc.action.reason || "") + '</div>';
+      h += '<h4>Next 90 min (historical pattern for this weekday/hour)</h4>';
+      h += row("Inbound intl passengers through CBP", arr ? rng(arr[0], arr[1], arr[2]) : "unknown", "e");
+      h += row("Local pax released at Intl curb (scenario)", rng(sum("eligible_releases_low"), sum("eligible_releases_base"), sum("eligible_releases_high")) + (nud ? " +" + nud + " from your entries" : ""), "e");
+      h += row("Expected rideshare requests", "unknown (adoption, party size, Lyft share unmeasured)", "u");
+      h += row("Peak release in next 6 h", pk ? T(pk.bin_start) + " (base " + pk.eligible_releases_base + "/15 min)" : "unknown", "e");
+      h += row("Confidence", esc(fc.confidence) + " — " + esc(fc.confidence_reasons.join("; ")), "");
+      h += row("Forecast generated", DT(fc.generated_at_utc) + " · input cutoff " + DT(fc.input_cutoff_utc) + " · next refresh " + T(fc.next_scheduled_refresh), "");
+      h += '<div class="ai-chhead"><h4>Release forecast</h4><span class="ai-seg"><button data-r="6h" class="' + (AI.range === "6h" ? "on" : "") + '">6 h · 15 min</button><button data-r="24h" class="' + (AI.range === "24h" ? "on" : "") + '">24 h · hourly</button></span></div><canvas id="ai-chart" class="ai-chart"></canvas>' + legend();
+    } else if (AI.tab === "day") {
+      var dv = D.fl.daily_overview, pr = D.fl.historical_hourly_profile;
+      h += '<h4>Today (' + esc(pr.date_local) + ') — historical baseline</h4>';
+      h += row("Intl flights processed by CBP (typical)", N(dv.expected_cbp_flights_p50), "e") + row("Intl passengers through CBP (typical)", N(dv.expected_cbp_pax_p50), "e") + row("Still to arrive today (typical)", N(dv.remaining_cbp_pax_p50), "e");
+      h += row("Scheduled / airborne / landed / canceled", "unknown — " + esc(dv.status_counts_reason), "u");
+      h += row("Airport-wide intl deplaned incl. precleared", (ctx.calibration && ctx.calibration.airport_wide_intl_deplaned_today_est != null ? "≈" + N(ctx.calibration.airport_wide_intl_deplaned_today_est) + " (estimate, ×" + ctx.calibration.factor + " from ATL " + esc(ctx.calibration.latest_month) + " report; context only)" : "unknown"), "e");
+      h += '<h4>Arrivals by hour (CBP, typical) vs modeled curb release</h4><canvas id="ai-day" class="ai-chart"></canvas>' + legend();
+    } else if (AI.tab === "flights") {
+      h += '<div class="ai-blocked"><b>Live flight list: unavailable.</b> ' + esc(D.fl.live_flights_reason) + '</div>';
+      var nowH = new Date(); var pr2 = D.fl.historical_hourly_profile; var hrs = pr2.today.concat(pr2.tomorrow).filter(Boolean);
+      var hNow = parseInt(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" }).format(nowH), 10);
+      var rowsH = pr2.today.filter(function (p) { return p && p.h >= hNow; }).slice(0, 8);
+      h += '<h4>Typical intl arrivals by hour (CBP history, not a schedule)</h4><table class="ai-t"><tr><th>Hour ET</th><th>Flights</th><th>Pax P10–P90</th><th>E / F</th></tr>' + rowsH.map(function (p) { return "<tr><td>" + (p.h % 12 || 12) + (p.h < 12 ? " AM" : " PM") + "</td><td>" + (p.flights_p50 == null ? "?" : p.flights_p50) + "</td><td>" + p.pax_p10 + "–" + p.pax_p90 + "</td><td>" + p.E_p50 + " / " + p.F_p50 + "</td></tr>"; }).join("") + "</table>";
+      var mm = manual();
+      h += '<h4>Your flight-board entries <span class="ai-tag">operator-observed</span></h4><p class="ai-muted">Type flights you see on the ATL board or the Lyft app. Stored only in this browser; expires after 6 h. Passengers are your estimate; leave blank if unknown (then the flight is shown but not counted).</p>';
+      h += '<form id="ai-form" class="ai-form"><input name="t" type="time" required aria-label="Landing time ET"><input name="org" placeholder="From (e.g. LHR)" maxlength="4"><input name="fl" placeholder="Flight" maxlength="8"><input name="pax" type="number" min="1" max="600" placeholder="Pax est."><button type="submit">Add</button></form>';
+      h += '<ul class="ai-man">' + (mm.length ? mm.map(function (m, i) { return '<li>' + T(m.landing_utc) + ' · ' + esc(m.flight || "flight ?") + ' from ' + esc(m.origin || "?") + ' · ' + (m.pax_est ? m.pax_est + " pax (your est.)" : "pax unknown") + ' · release ≈' + T(new Date(new Date(m.landing_utc).getTime() + 30 * 60000).toISOString()) + '–' + T(new Date(new Date(m.landing_utc).getTime() + 120 * 60000).toISOString()) + ' <button data-del="' + i + '" aria-label="Remove">×</button></li>'; }).join("") : '<li class="ai-muted">None.</li>') + '</ul>';
+    } else if (AI.tab === "ctx") {
+      var w = ctx.weather, m = w && w.metar, f = ctx.faa, a = ctx.inbound_aircraft;
+      h += '<h4>Weather KATL <span class="ai-tag">' + srcStatus(sh.awc_metar) + '</span></h4>';
+      h += m ? row("METAR " + T(m.obs_time_utc) + " (" + ageTxt(m.obs_time_utc) + ")", esc((m.flight_category || "?") + " · vis " + m.visibility_sm + " sm · ceiling " + (m.ceiling_ft == null ? "none" : m.ceiling_ft + " ft") + " · wind " + m.wind_dir + "@" + m.wind_kt + (m.gust_kt ? "G" + m.gust_kt : "") + " kt" + (m.wx ? " · " + m.wx : "")), "m") : row("METAR", "unknown", "u");
+      if (w && w.taf) h += row("TAF issued " + T(w.taf.issue_time_utc), esc(w.taf.periods.slice(0, 4).map(function (p) { return T(p.from_utc).replace(" ET", "") + (p.change ? " " + p.change : "") + ": " + (p.wx || "no wx") + ", cig " + (p.ceiling_ft == null ? "—" : p.ceiling_ft) ; }).join(" | ")), "s");
+      h += '<h4>FAA NAS status <span class="ai-tag">' + srcStatus(sh.faa_nas) + '</span></h4>';
+      h += f ? row("Updated " + T(f.update_time_utc) + " (" + ageTxt(f.update_time_utc) + ")", f.atl_listed ? esc(f.atl_programs.map(function (p) { return p.type + ": " + (p.reason || "") + (p.avg ? " avg " + p.avg : ""); }).join("; ")) : "ATL not listed (no program reported)", "m") : row("FAA", "unknown", "u");
+      h += '<h4>Aircraft near ATL <span class="ai-tag">' + srcStatus(sh.adsb_lol) + ' · estimate</span></h4>';
+      h += a ? row("Within 120 nm, as of " + T(a.as_of_utc) + " (" + ageTxt(a.as_of_utc) + ")", N(a.airborne_positions) + " airborne · " + N(a.descending_below_fl180) + " descending <FL180 · " + N(a.within_30nm_below_8000ft) + " within 30 nm <8,000 ft · " + N(a.widebody_types) + " widebody", "e") + '<p class="ai-muted">' + esc(a.note) + '</p>' : row("adsb.lol", "unknown", "u");
+      h += '<h4>Other context</h4>' + row("CBP passport wait, this hour (history)", ctx.cbp_wait_context.avg_wait_min_hist == null ? "unknown" : ctx.cbp_wait_context.avg_wait_min_hist + " min avg (" + ctx.cbp_wait_context.n_days + " comparable days)", "m");
+      h += row("Road access", "unknown — " + esc(ctx.road_access.reason), "u") + row("Rideshare queue", "unknown — " + esc(ctx.queue.reason), "u") + row("Domestic flights", esc(ctx.domestic_note), "");
+      h += row("Calibration (estimate)", ctx.calibration.factor ? "×" + ctx.calibration.factor + " = ATL intl deplaned " + N(ctx.calibration.atl_intl_deplaned) + " ÷ CBP " + N(ctx.calibration.cbp_covered) + " (" + esc(ctx.calibration.latest_month) + "). Not applied to terminal demand: " + esc(ctx.calibration.why_not_applied) : "unknown", "e");
+    } else {
+      h += '<h4>Sources (as-of and age in ET)</h4><table class="ai-t"><tr><th>Source</th><th>Status</th><th>As of</th><th>Age</th></tr>' + Object.keys(sh).map(function (k) { var s = sh[k]; return "<tr><td>" + esc(s.name) + "</td><td class='st-" + srcStatus(s).split(" ")[0] + "'>" + srcStatus(s) + "</td><td>" + (s.source_as_of ? DT(s.source_as_of) : "—") + "</td><td>" + (s.source_as_of ? ageTxt(s.source_as_of) : "—") + "</td></tr>"; }).join("") + "</table>";
+      h += '<h4>Blocked or unknown</h4><ul class="ai-ul">' + Object.keys(D.sh.blocked).map(function (k) { var b = D.sh.blocked[k]; return "<li><b>" + esc(k) + "</b> (" + esc(b.status) + "): " + esc(b.reason) + "</li>"; }).join("") + "</ul>";
+      h += row("Missing sources", esc(fc.missing_sources.join(", ")), "u") + row("Data generated", DT(D.man.generated_at_utc) + " · valid until " + DT(D.man.valid_until), "");
+      h += '<p class="ai-muted">Model: ' + esc(fc.model.comparables) + '. Release timing scenarios ' + Object.keys(fc.model.timing_scenarios_min).join("/") + ' (20–150 min after arrival, hypotheses, not measured). Local × Intl-exit share scenario ' + fc.model.eligible_share_scenarios.low + '/' + fc.model.eligible_share_scenarios.base + '/' + fc.model.eligible_share_scenarios.high + ' (unmeasured). Sources: CBP (public domain), NOAA AWC, FAA NAS Status, adsb.lol (ODbL), ATL traffic report, terminal outlines © OpenStreetMap contributors (ODbL).</p>';
+    }
+    body.innerHTML = h;
+    var cv = body.querySelector("#ai-chart"); if (cv) chart(cv, AI.range === "6h" ? b15.slice(0, 24) : fc.bins_hourly.filter(function (b) { return new Date(b.bin_end).getTime() > Date.now() - 3600e3; }), AI.range === "6h" ? 15 : 60);
+    var cd = body.querySelector("#ai-day"); if (cd) chart(cd, fc.bins_hourly, 60);
+    body.querySelectorAll(".ai-seg button").forEach(function (b) { b.addEventListener("click", function () { AI.range = b.dataset.r; render(); }); });
+    var fm = body.querySelector("#ai-form");
+    if (fm) fm.addEventListener("submit", function (ev) {
+      ev.preventDefault(); var t = fm.t.value; if (!t) return;
+      var parts = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+      var guess = new Date(parts + "T" + t + ":00Z"); // find UTC instant whose ET wall time = entered time (handles DST)
+      for (var k = 0; k < 3; k++) { var wall = new Date(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(guess).replace(/(\d+)\/(\d+)\/(\d+), (\d+):(\d+)/, "$3-$1-$2T$4:$5:00Z")); guess = new Date(guess.getTime() - (wall.getTime() - new Date(parts + "T" + t + ":00Z").getTime())); }
+      if (guess.getTime() < Date.now() - 4 * 3600e3) guess = new Date(guess.getTime() + 86400e3);
+      var l = manual(); l.push({ landing_utc: guess.toISOString(), origin: fm.org.value.toUpperCase().slice(0, 4), flight: fm.fl.value.toUpperCase().slice(0, 8), pax_est: fm.pax.value ? Math.min(600, Math.max(1, parseInt(fm.pax.value, 10))) : null, entered_utc: new Date().toISOString(), class: "operator-observed" });
+      saveManual(l); render();
+    });
+    body.querySelectorAll("[data-del]").forEach(function (b) { b.addEventListener("click", function () { var l = manual(); l.splice(+b.dataset.del, 1); saveManual(l); render(); }); });
+  }
+  window.addEventListener("resize", function () { if (AI.on && (AI.tab === "now" || AI.tab === "day")) render(); });
+  window.__atlintl = { toggle: toggle, state: AI };
+})();
