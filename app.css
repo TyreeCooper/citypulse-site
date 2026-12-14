@@ -407,3 +407,20 @@ body:not(.has-time) #when, body:not(.has-time) #m-time-btn { display: none !impo
   body.atlintl-open.atlintl-exp #m-fab { display: none; }
   .ai-mk { font-size: 10px; white-space: normal; max-width: 180px; }
 }
+
+#atlintl .ai-day { margin: 6px 0; padding: 9px 10px; border-radius: 10px; background: rgba(244,114,182,.08); border: 1px solid rgba(244,114,182,.35); }
+#atlintl .ai-dayhead { margin-bottom: 2px; }
+#atlintl .ai-big { font-size: 22px; font-weight: 700; line-height: 1.2; }
+#atlintl .ai-big > span:not(.ai-conf) { font-size: 12px; font-weight: 400; color: var(--muted); }
+#atlintl .ai-small { font-size: 11.5px; color: var(--muted); line-height: 1.35; margin: 2px 0 6px; }
+#atlintl .ai-win { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 3px 0; }
+#atlintl .ai-win > span { color: var(--muted); }
+#atlintl .ai-win > b { margin-left: auto; }
+#atlintl .ai-other { margin: 6px 0 0; padding-top: 5px; border-top: 1px solid rgba(255,255,255,.08); }
+#atlintl .ai-tag2 { font-size: 10px; padding: 1px 6px; border-radius: 999px; background: #f59e0b; color: #1a1205; font-weight: 700; }
+#atlintl .ai-conf { display: inline-block; font-size: 10px; font-weight: 700; letter-spacing: .05em; padding: 2px 7px; border-radius: 999px; vertical-align: middle; }
+#atlintl .ai-conf.c-medium { background: #34d399; color: #04210f; }
+#atlintl .ai-conf.c-low { background: #f59e0b; color: #1a1205; }
+#atlintl .ai-conf.c-very_low { background: #ef4444; color: #fff; }
+#atlintl .ai-conf.c-scenario, #atlintl .ai-conf.c-unknown { background: #475569; color: #e2e8f0; }
+@media (max-width: 800px) { #atlintl .ai-banner > div { font-size: 11px; padding: 4px 7px; } #atlintl .ai-big { font-size: 20px; } }

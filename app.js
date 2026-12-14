@@ -2847,7 +2847,7 @@ document.addEventListener("keydown", (event) => {
 });
 
 
-/* ===== ATL-INTL (isolated subsystem, v24). Reads only data/atl_intl/*.json. Demand-only, historical baseline. ===== */
+/* ===== ATL-INTL (isolated subsystem, v25). Reads only data/atl_intl/*.json. Demand-only, historical baseline. ===== */
 (function () {
   "use strict";
   var AI = { on: false, tab: "now", range: "6h", data: null, lastOk: null, err: null, timer: null, exp: true };
@@ -2863,6 +2863,34 @@ document.addEventListener("keydown", (event) => {
   function ageMin(s) { return s ? (Date.now() - new Date(s).getTime()) / 60000 : null; }
   function ageTxt(s) { var a = ageMin(s); if (a == null) return "age unknown"; if (a < 1) return "<1 min old"; if (a < 90) return Math.round(a) + " min old"; if (a < 2880) return (a / 60).toFixed(1) + " h old"; return (a / 1440).toFixed(1) + " days old"; }
   function rng(lo, b, hi) { return (b == null) ? "unknown" : (lo != null && hi != null ? lo + "–" + hi + " (base " + b + ")" : String(b)); }
+  function hr12(h) { return (h % 12 || 12) + (h < 12 ? " AM" : " PM"); }
+  function hrWin(a, b) { return hr12(a) + "–" + hr12((b + 1) % 24) + " ET"; }
+  function chip(l) { l = l || "unknown"; return '<span class="ai-conf c-' + l + '">' + l.replace("_", " ").toUpperCase() + '</span>'; }
+  function dayName(ds) { var p = ds.split("-"); return new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(+p[0], +p[1] - 1, +p[2]))); }
+  function pickDay(fc) {
+    var ds = fc.day_summary; if (!ds || !ds.length) return null;
+    var nowH = parseInt(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" }).format(new Date()), 10);
+    var d0 = ds[0]; if (d0.known && d0.wave_end_hour + 1 > nowH) return { d: d0, which: "today", other: ds[1] };
+    return { d: ds[1] || d0, which: ds[1] ? "tomorrow" : "today", other: ds[1] ? d0 : null };
+  }
+  function dayCard(pk, fc) {
+    var d = pk.d; if (!d.known) return '<div class="ai-day"><b>Daily volume: unknown</b> — ' + esc(d.reason || "") + '</div>';
+    var c = d.confidence, h = '<div class="ai-day"><div class="ai-dayhead"><b>' + (pk.which === "today" ? "Today" : "Tomorrow") + ' · ' + esc(dayName(d.date_local)) + '</b>' + (d.holiday_window ? ' <span class="ai-tag2">holiday window</span>' : "") + '</div>';
+    h += '<div class="ai-big">≈' + N(d.daily_pax_p50) + '<span> intl passengers through CBP</span> ' + chip(c.daily_volume) + '</div>';
+    h += '<div class="ai-small">Typical miss ±' + Math.round(d.daily_typical_error_pct * 100) + '% (≈±' + N(d.daily_typical_error_pax) + ') · backtest-measured, ' + (d.holiday_window ? "one holiday season, thin evidence" : "103 days") + (pk.which === "today" && d.remaining_pax_p50 != null ? ' · still to arrive today ≈' + N(d.remaining_pax_p50) : "") + '</div>';
+    h += '<div class="ai-win"><span>Peak window</span><b>' + hrWin(d.peak_window_pm1h[0], d.peak_window_pm1h[1]) + '</b> ' + chip(c.peak_hour) + '</div>';
+    h += '<div class="ai-small">Most likely hour ' + hr12(d.peak_hour_p50) + ' (≈' + N(d.peak_pax_p50) + ' pax). Widen to ' + hrWin(d.peak_window_pm2h[0], d.peak_window_pm2h[1]) + ' to be safe: ±1 h held on ' + Math.round(d.peak_window_hit_rate.within_1h * 100) + '% of backtest days.</div>';
+    h += '<div class="ai-win"><span>Busy wave</span><b>' + hrWin(d.wave_start_hour, d.wave_end_hour) + '</b> ' + chip(c.wave_timing) + '</div>';
+    h += '<div class="ai-small">Wave = hours at ≥60% of the peak hour. Arrivals through passport control, not curb pickups.</div>';
+    h += '<div class="ai-win"><span>Concourse split</span><b>E ' + Math.round(d.E_share * 100) + '% · F ' + Math.round((1 - d.E_share) * 100) + '%</b> ' + chip(c.concourse_split) + '</div>';
+    h += '<div class="ai-small">Low confidence: flights move between E and F (backtest error 36% E, 54% F). The airport total is more reliable.</div>';
+    if (pk.other && pk.other.known) h += '<div class="ai-small ai-other">' + (pk.which === "today" ? "Tomorrow" : "Today") + ' ' + esc(dayName(pk.other.date_local)) + ': ≈' + N(pk.other.daily_pax_p50) + ' · peak ' + hrWin(pk.other.peak_window_pm1h[0], pk.other.peak_window_pm1h[1]) + ' ' + chip(pk.other.confidence.daily_volume) + '</div>';
+    return h + '</div>';
+  }
+  function holBanner(fc) {
+    var hl = fc.holiday; if (!hl || !hl.active) return "";
+    return '<div class="b-stale"><b>Holiday window Dec 15–Jan 10' + (hl.today_in_window ? "" : " (starts tomorrow)") + ' · confidence VERY LOW.</b> ' + (hl.multiplier ? 'Scaled ×' + hl.multiplier + ' from last season (' + esc(hl.prior_season) + '): estimate, thin evidence, re-check yearly. ' : "No multiplier available (unknown). ") + 'Details: Data tab.</div>';
+  }
   function N(v) { return v == null ? "unknown" : Math.round(v).toLocaleString("en-US"); }
   function srcStatus(s) {
     if (!s) return "unknown";
@@ -2979,8 +3007,9 @@ document.addEventListener("keydown", (event) => {
     var fc = D.fc, sh = D.sh.sources, ctx = D.ctx;
     var st = fc.action && fc.action.state; pill.textContent = st || "UNKNOWN"; pill.className = "ai-pill s-" + (st || "unk").toLowerCase();
     var bn = [];
-    bn.push('<div class="b-hist">NOT LIVE · historical baseline from CBP passport-control counts (latest service date ' + esc(fc.cbp_latest_service_date || "unknown") + ', ' + (fc.cbp_lag_days == null ? "lag unknown" : fc.cbp_lag_days + " days behind") + '). No live flight feed exists for free. Demand only; driver supply unknown.</div>');
+    bn.push('<div class="b-hist"><b>NOT LIVE</b> · historical baseline from CBP passport-control counts (through ' + esc(fc.cbp_latest_service_date || "unknown") + ', ' + (fc.cbp_lag_days == null ? "lag unknown" : fc.cbp_lag_days + " days behind") + '). No free live flight feed. Demand only; driver supply unknown.</div>');
     if (AI.err) bn.push('<div class="b-off">Refresh failed (' + esc(AI.err) + '). Showing the last data loaded ' + ageTxt(new Date(AI.lastOk).toISOString()) + '.</div>');
+    var hb = holBanner(fc); if (hb) bn.push(hb);
     var exp = new Date(fc.valid_until).getTime() < Date.now(); if (exp) bn.push('<div class="b-stale">Forecast expired: generated ' + DT(fc.generated_at_utc) + ' (' + ageTxt(fc.generated_at_utc) + '). Confidence downgraded until the next refresh.</div>');
     ["awc_metar", "faa_nas", "adsb_lol"].forEach(function (k) { var s = srcStatus(sh[k]); if (s === "stale" || s === "offline" || s === "unknown" || s === "error") bn.push('<div class="b-' + (s === "stale" ? "stale" : "off") + '">' + esc(sh[k].name) + ': ' + s + ' (as of ' + DT(sh[k].source_as_of) + ', ' + ageTxt(sh[k].source_as_of) + ')</div>'); });
     banner.innerHTML = bn.join("");
@@ -2992,17 +3021,21 @@ document.addEventListener("keydown", (event) => {
       var arr = nx.every(function (b) { return b.onboard_arrivals; }) ? nx.reduce(function (a, b) { return [a[0] + b.onboard_arrivals.low, a[1] + b.onboard_arrivals.base, a[2] + b.onboard_arrivals.high]; }, [0, 0, 0]) : null;
       var nud = nx.reduce(function (a, b) { return a + nudgeFor(b.bin_start, 15); }, 0);
       var pk = null; b15.forEach(function (b) { if (b.eligible_releases_base != null && (!pk || b.eligible_releases_base > pk.eligible_releases_base)) pk = b; });
+      var pkd = pickDay(fc);
+      h += pkd ? dayCard(pkd, fc) : '<div class="ai-day"><b>Daily volume: unknown</b> — no day summary in the data (older file).</div>';
       h += '<div class="ai-state"><b>' + esc(st || "UNKNOWN") + '</b> · ' + esc(fc.action.reason || "") + '</div>';
-      h += '<h4>Next 90 min (historical pattern for this weekday/hour)</h4>';
+      var cm = fc.confidence_by_metric || {};
+      h += '<h4>Next 90 min · hourly counts ' + chip(cm.hourly_counts || fc.confidence) + '</h4>';
       h += row("Inbound intl passengers through CBP", arr ? rng(arr[0], arr[1], arr[2]) : "unknown", "e");
       h += row("Local pax released at Intl curb (scenario)", rng(sum("eligible_releases_low"), sum("eligible_releases_base"), sum("eligible_releases_high")) + (nud ? " +" + nud + " from your entries" : ""), "e");
       h += row("Expected rideshare requests", "unknown (adoption, party size, Lyft share unmeasured)", "u");
       h += row("Peak release in next 6 h", pk ? T(pk.bin_start) + " (base " + pk.eligible_releases_base + "/15 min)" : "unknown", "e");
-      h += row("Confidence", esc(fc.confidence) + " — " + esc(fc.confidence_reasons.join("; ")), "");
+      h += row("Confidence", esc((cm.hourly_counts || fc.confidence || "unknown").replace("_", " ")) + " for hourly counts — " + esc(fc.confidence_reasons.join("; ")), "");
       h += row("Forecast generated", DT(fc.generated_at_utc) + " · input cutoff " + DT(fc.input_cutoff_utc) + " · next refresh " + T(fc.next_scheduled_refresh), "");
       h += '<div class="ai-chhead"><h4>Release forecast</h4><span class="ai-seg"><button data-r="6h" class="' + (AI.range === "6h" ? "on" : "") + '">6 h · 15 min</button><button data-r="24h" class="' + (AI.range === "24h" ? "on" : "") + '">24 h · hourly</button></span></div><canvas id="ai-chart" class="ai-chart"></canvas>' + legend();
     } else if (AI.tab === "day") {
       var dv = D.fl.daily_overview, pr = D.fl.historical_hourly_profile;
+      (fc.day_summary || []).forEach(function (d, i) { h += dayCard({ d: d, which: i === 0 ? "today" : "tomorrow", other: null }, fc); });
       h += '<h4>Today (' + esc(pr.date_local) + ') — historical baseline</h4>';
       h += row("Intl flights processed by CBP (typical)", N(dv.expected_cbp_flights_p50), "e") + row("Intl passengers through CBP (typical)", N(dv.expected_cbp_pax_p50), "e") + row("Still to arrive today (typical)", N(dv.remaining_cbp_pax_p50), "e");
       h += row("Scheduled / airborne / landed / canceled", "unknown — " + esc(dv.status_counts_reason), "u");
@@ -3013,7 +3046,7 @@ document.addEventListener("keydown", (event) => {
       var nowH = new Date(); var pr2 = D.fl.historical_hourly_profile; var hrs = pr2.today.concat(pr2.tomorrow).filter(Boolean);
       var hNow = parseInt(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" }).format(nowH), 10);
       var rowsH = pr2.today.filter(function (p) { return p && p.h >= hNow; }).slice(0, 8);
-      h += '<h4>Typical intl arrivals by hour (CBP history, not a schedule)</h4><table class="ai-t"><tr><th>Hour ET</th><th>Flights</th><th>Pax P10–P90</th><th>E / F</th></tr>' + rowsH.map(function (p) { return "<tr><td>" + (p.h % 12 || 12) + (p.h < 12 ? " AM" : " PM") + "</td><td>" + (p.flights_p50 == null ? "?" : p.flights_p50) + "</td><td>" + p.pax_p10 + "–" + p.pax_p90 + "</td><td>" + p.E_p50 + " / " + p.F_p50 + "</td></tr>"; }).join("") + "</table>";
+      h += '<h4>Typical intl arrivals by hour (CBP history, not a schedule)</h4><table class="ai-t"><tr><th>Hour ET</th><th>Flights</th><th>Pax P10–P90 (widened ×1.2 5 AM–10 PM)</th><th>E / F (low conf.)</th></tr>' + rowsH.map(function (p) { return "<tr><td>" + (p.h % 12 || 12) + (p.h < 12 ? " AM" : " PM") + "</td><td>" + (p.flights_p50 == null ? "?" : p.flights_p50) + "</td><td>" + p.pax_p10 + "–" + p.pax_p90 + "</td><td>" + p.E_p50 + " / " + p.F_p50 + "</td></tr>"; }).join("") + "</table>";
       var mm = manual();
       h += '<h4>Your flight-board entries <span class="ai-tag">operator-observed</span></h4><p class="ai-muted">Type flights you see on the ATL board or the Lyft app. Stored only in this browser; expires after 6 h. Passengers are your estimate; leave blank if unknown (then the flight is shown but not counted).</p>';
       h += '<form id="ai-form" class="ai-form"><input name="t" type="time" required aria-label="Landing time ET"><input name="org" placeholder="From (e.g. LHR)" maxlength="4"><input name="fl" placeholder="Flight" maxlength="8"><input name="pax" type="number" min="1" max="600" placeholder="Pax est."><button type="submit">Add</button></form>';
@@ -3034,7 +3067,8 @@ document.addEventListener("keydown", (event) => {
       h += '<h4>Sources (as-of and age in ET)</h4><table class="ai-t"><tr><th>Source</th><th>Status</th><th>As of</th><th>Age</th></tr>' + Object.keys(sh).map(function (k) { var s = sh[k]; return "<tr><td>" + esc(s.name) + "</td><td class='st-" + srcStatus(s).split(" ")[0] + "'>" + srcStatus(s) + "</td><td>" + (s.source_as_of ? DT(s.source_as_of) : "—") + "</td><td>" + (s.source_as_of ? ageTxt(s.source_as_of) : "—") + "</td></tr>"; }).join("") + "</table>";
       h += '<h4>Blocked or unknown</h4><ul class="ai-ul">' + Object.keys(D.sh.blocked).map(function (k) { var b = D.sh.blocked[k]; return "<li><b>" + esc(k) + "</b> (" + esc(b.status) + "): " + esc(b.reason) + "</li>"; }).join("") + "</ul>";
       h += row("Missing sources", esc(fc.missing_sources.join(", ")), "u") + row("Data generated", DT(D.man.generated_at_utc) + " · valid until " + DT(D.man.valid_until), "");
-      h += '<p class="ai-muted">Model: ' + esc(fc.model.comparables) + '. Release timing scenarios ' + Object.keys(fc.model.timing_scenarios_min).join("/") + ' (20–150 min after arrival, hypotheses, not measured). Local × Intl-exit share scenario ' + fc.model.eligible_share_scenarios.low + '/' + fc.model.eligible_share_scenarios.base + '/' + fc.model.eligible_share_scenarios.high + ' (unmeasured). Sources: CBP (public domain), NOAA AWC, FAA NAS Status, adsb.lol (ODbL), ATL traffic report, terminal outlines © OpenStreetMap contributors (ODbL).</p>';
+      h += '<h4>Calibrations applied (v25)</h4><ul class="ai-ul">' + (fc.model.calibrations || []).map(function (c) { return "<li><b>" + esc(c.id) + "</b> (" + esc(c["class"]) + "): " + esc(c.applies_to) + (c.k ? ", k=" + c.k + " — " + esc(c.rule) : "") + (c.multiplier ? ", multiplier ×" + c.multiplier + " from " + esc(c.prior_season) : "") + ". " + esc(c.evidence || c.label || "") + "</li>"; }).join("") + "</ul>";
+      h += '<p class="ai-muted">Model: ' + esc(fc.model.comparables) + '. Release timing scenarios ' + Object.keys(fc.model.timing_scenarios_min).join("/") + ' (15–150 min after arrival, hypotheses, not measured). Local × Intl-exit share scenario ' + fc.model.eligible_share_scenarios.low + '/' + fc.model.eligible_share_scenarios.base + '/' + fc.model.eligible_share_scenarios.high + ' (unmeasured). Backtest: ' + esc((fc.backtest || {}).report || "n/a") + '. Sources: CBP (public domain), NOAA AWC, FAA NAS Status, adsb.lol (ODbL), ATL traffic report, terminal outlines © OpenStreetMap contributors (ODbL).</p>';
     }
     body.innerHTML = h;
     var cv = body.querySelector("#ai-chart"); if (cv) chart(cv, AI.range === "6h" ? b15.slice(0, 24) : fc.bins_hourly.filter(function (b) { return new Date(b.bin_end).getTime() > Date.now() - 3600e3; }), AI.range === "6h" ? 15 : 60);
