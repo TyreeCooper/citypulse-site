@@ -1,0 +1,228 @@
+{
+ "generated_at": "2026-12-14T00:14:09Z",
+ "total_records": 2244,
+ "by_category": {
+  "Transportation hubs": {
+   "actual": 91,
+   "target": 50,
+   "shortfall": 0
+  },
+  "Stadiums / event venues": {
+   "actual": 62,
+   "target": 75,
+   "shortfall": 13
+  },
+  "Warehouses / major employers": {
+   "actual": 479,
+   "target": 500,
+   "shortfall": 21
+  },
+  "Malls / commercial centers": {
+   "actual": 330,
+   "target": 150,
+   "shortfall": 0
+  },
+  "Entertainment / nightlife": {
+   "actual": 429,
+   "target": 150,
+   "shortfall": 0
+  },
+  "Major hotels": {
+   "actual": 712,
+   "target": 100,
+   "shortfall": 0
+  },
+  "Business districts": {
+   "actual": 0,
+   "target": 40,
+   "shortfall": 40
+  },
+  "Universities / campuses": {
+   "actual": 71,
+   "target": 35,
+   "shortfall": 0
+  },
+  "Hospitals / medical campuses": {
+   "actual": 56,
+   "target": 50,
+   "shortfall": 0
+  },
+  "Convention centers": {
+   "actual": 14,
+   "target": 25,
+   "shortfall": 11
+  }
+ },
+ "by_cluster": {
+  "Metro, outside the 16 clusters": {
+   "records": 1283,
+   "by_layer": {
+    "03": 359,
+    "01": 35,
+    "02": 44,
+    "04": 566,
+    "05": 279
+   }
+  },
+  "Airport / College Park": {
+   "records": 105,
+   "by_layer": {
+    "03": 10,
+    "01": 31,
+    "05": 12,
+    "04": 51,
+    "02": 1
+   }
+  },
+  "Downtown": {
+   "records": 104,
+   "by_layer": {
+    "03": 24,
+    "01": 9,
+    "02": 11,
+    "05": 22,
+    "04": 38
+   }
+  },
+  "Midtown": {
+   "records": 93,
+   "by_layer": {
+    "03": 16,
+    "01": 4,
+    "02": 8,
+    "04": 30,
+    "05": 35
+   }
+  },
+  "Buckhead": {
+   "records": 72,
+   "by_layer": {
+    "03": 11,
+    "01": 2,
+    "02": 1,
+    "04": 41,
+    "05": 17
+   }
+  },
+  "Cumberland": {
+   "records": 83,
+   "by_layer": {
+    "03": 22,
+    "02": 2,
+    "04": 44,
+    "05": 14,
+    "01": 1
+   }
+  },
+  "Perimeter": {
+   "records": 70,
+   "by_layer": {
+    "03": 26,
+    "01": 4,
+    "04": 38,
+    "05": 2
+   }
+  },
+  "South Fulton / Union City": {
+   "records": 22,
+   "by_layer": {
+    "03": 11,
+    "02": 1,
+    "04": 9,
+    "05": 1
+   }
+  },
+  "Morrow / Forest Park / Ellenwood": {
+   "records": 45,
+   "by_layer": {
+    "03": 19,
+    "04": 25,
+    "05": 1
+   }
+  },
+  "Duluth / Norcross": {
+   "records": 50,
+   "by_layer": {
+    "03": 19,
+    "04": 25,
+    "05": 5,
+    "02": 1
+   }
+  },
+  "Alpharetta": {
+   "records": 74,
+   "by_layer": {
+    "03": 21,
+    "04": 47,
+    "05": 6
+   }
+  },
+  "McDonough / Locust Grove": {
+   "records": 47,
+   "by_layer": {
+    "03": 13,
+    "04": 34
+   }
+  },
+  "Lithia Springs / Douglasville": {
+   "records": 10,
+   "by_layer": {
+    "03": 5,
+    "04": 5
+   }
+  },
+  "Kennesaw / Marietta": {
+   "records": 85,
+   "by_layer": {
+    "03": 21,
+    "04": 45,
+    "05": 15,
+    "01": 1,
+    "02": 3
+   }
+  },
+  "Buford / Lawrenceville": {
+   "records": 50,
+   "by_layer": {
+    "03": 14,
+    "04": 29,
+    "01": 1,
+    "02": 2,
+    "05": 4
+   }
+  },
+  "Decatur / Emory": {
+   "records": 31,
+   "by_layer": {
+    "03": 12,
+    "01": 3,
+    "05": 9,
+    "04": 6,
+    "02": 1
+   }
+  },
+  "Fayetteville / Peachtree City": {
+   "records": 20,
+   "by_layer": {
+    "03": 3,
+    "04": 9,
+    "05": 7,
+    "02": 1
+   }
+  }
+ },
+ "by_layer": {
+  "03": 606,
+  "01": 91,
+  "02": 76,
+  "05": 429,
+  "04": 1042
+ },
+ "by_obs_type": {
+  "reported": 479,
+  "measured": 127,
+  "scheduled": 38,
+  "published": 9,
+  "mapped": 1591
+ }
+}
