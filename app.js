@@ -589,6 +589,8 @@ function renderEvents() {
   });
   map.getSource("evsched").setData({ type: "FeatureCollection", features: feats });
   for (const id of ["ev-glow", "ev-dot", "ev-label"]) if (map.getLayer(id)) map.moveLayer(id);
+  const evTab = state.mode === "events";
+  map.setFilter("ev-label", evTab ? ["any", [">=", ["get", "w"], 2], ["all", [">=", ["get", "w"], 1.3], [">=", ["zoom"], 9.5]], [">=", ["zoom"], 11.5]] : ["any", [">=", ["get", "w"], 2], [">=", ["zoom"], 13.5]]);
 }
 function openEventVenue(vk) {
   const F = state.eventsFeed || {}; const v = (F.venues || {})[vk] || {}; const now = Date.now();
@@ -1499,6 +1501,7 @@ function applyEmphasis() {
 
 function applyMode(mode, shouldFly = true) {
   state.mode = mode;
+  try { if (map.getSource("evsched")) renderEvents(); } catch (err) {} // EVMODE
   document.querySelectorAll("#modes button").forEach((button) => button.classList.toggle("on", button.dataset.mode === mode));
   const allow = new Set(MODES[mode]);
   state.dim = new Set((MODE_SPEC[mode] || {}).context || []);
