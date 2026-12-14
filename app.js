@@ -16,6 +16,12 @@ const TOGGLES = [
   ["d_a", "Attractions, museums, venues", true],
   ["d_p", "Major parks", true],
   ["d_t", "MARTA rail stations", true],
+  ["aoi_1", "01 Transportation (registry)", true],
+  ["aoi_2", "02 Events (registry)", true],
+  ["aoi_3", "03 Workforce (registry)", true],
+  ["aoi_4", "04 Consumer (registry)", true],
+  ["aoi_5", "05 Social (registry)", true],
+  ["aoi_b", "Site boundaries (campuses, malls, venues)", true],
   ["activity", "Work: public-facing jobs per acre", false],
   ["office", "Office jobs per acre", false],
   ["industrial", "Industrial jobs per acre", false],
@@ -57,13 +63,15 @@ const DISABLED = [
 
 /* One story per tab. "full" layers carry the tab at full strength; "context" layers stay visible at 20%. */
 const DEST_IDS = ["d_s", "d_u", "d_h", "d_v", "d_m", "d_a", "d_p", "d_t"];
+const AOI_IDS = ["aoi_1", "aoi_2", "aoi_3", "aoi_4", "aoi_5"];
 const MODE_SPEC = {
-  all: { full: ["draw", "districts"].concat(DEST_IDS, ["routes", "vehicles"]), context: [], primary: "draw" },
+  all: { full: ["draw", "districts", "d_s", "d_p", "d_a"].concat(AOI_IDS, ["aoi_b", "routes", "vehicles"]), context: [], primary: "draw" },
+  aoi: { full: AOI_IDS.concat(["aoi_b", "districts"]), context: ["draw", "routes"], primary: "aoi" },
   places: { full: DEST_IDS.concat(["districts"]), context: ["draw", "routes"], primary: "dest" },
-  work: { full: ["activity"], context: ["routes"], primary: "activity" },
+  work: { full: ["activity", "aoi_3"], context: ["routes"], primary: "activity" },
   traffic: { full: ["roads", "stations", "incidents"], context: ["draw"], primary: "roads" },
-  transit: { full: ["vehicles", "routes", "schedule", "stops", "d_t"], context: ["draw"], primary: "schedule" },
-  events: { full: ["d_v", "d_a", "events"], context: ["draw", "routes"], primary: "dest" },
+  transit: { full: ["vehicles", "routes", "schedule", "stops", "aoi_1"], context: ["draw"], primary: "schedule" },
+  events: { full: ["aoi_2", "aoi_b", "d_a", "events"], context: ["draw", "routes"], primary: "aoi" },
   weather: { full: ["radar", "gauges", "road_weather"], context: ["draw"], primary: "radar" },
   airport: { full: ["transport", "routes"], context: ["draw"], primary: "transport" },
   movement: { full: ["flows", "schedule", "vehicles", "routes"], context: ["draw"], primary: "flows" },
@@ -235,6 +243,7 @@ function orderCityLayers() {
   for (const id of state.baseSymbols || []) if (map.getLayer(id)) map.moveLayer(id, top);
   if (map.getLayer("centers-label")) map.moveLayer("centers-label");
   orderPeopleLayers();
+  orderAoiLayers();
 }
 
 function tuneBasemap() {
@@ -347,7 +356,7 @@ function drawOpacity(k) {
   ];
 }
 const DISTRICT_FADE = (a) => ["interpolate", ["linear"], ["zoom"], 11.6, a, 12.5, 0];
-const STATIC_BADGES = { draw: "estimate", districts: "derived", d_s: "measured", d_u: "measured", d_h: "measured", d_v: "published", d_m: "mapped", d_a: "mapped", d_p: "mapped", d_t: "schedule" };
+const STATIC_BADGES = { aoi_1: "registry", aoi_2: "registry", aoi_3: "registry", aoi_4: "registry", aoi_5: "registry", aoi_b: "mapped", draw: "estimate", districts: "derived", d_s: "measured", d_u: "measured", d_h: "measured", d_v: "published", d_m: "mapped", d_a: "mapped", d_p: "mapped", d_t: "schedule" };
 const STATIC_SOURCES = [
   ["daytime draw", "estimate · LODES 2024 + NCES 2023–24 + IPEDS fall 2023, H3 res 8"],
   ["k-12 schools", "NCES Common Core of Data 2023–24 (Urban Institute Education Data Portal), public schools"],
@@ -355,6 +364,7 @@ const STATIC_SOURCES = [
   ["hospitals", "CMS Provider of Services file, Q1 2025 (beds)"],
   ["malls, attractions, parks", "OpenStreetMap, Geofabrik Georgia extract 13 Dec 2026"],
   ["rail stations", "MARTA weekday GTFS schedule"],
+  ["site registry", "2,2xx records · OSHA ITA 2024 (250+ employees), CMS POS Q1 2025, IPEDS 2023, MARTA GTFS, published venue listings, OSM 13 Dec 2026"],
   ["station boardings", "unknown · integration ready (data/ridership.json)"],
   ["event listings", "unknown · SeatGeek integration ready (data/events_feed.json)"],
 ];
@@ -418,18 +428,18 @@ function addPeopleLayers() {
         "circle-opacity": DISTRICT_FADE(1),
         "circle-stroke-opacity": DISTRICT_FADE(0.85),
       } });
-    map.addLayer({ id: "districts-label", type: "symbol", source: "districts", maxzoom: 12.6, filter: [">=", ["get", "draw"], 20000], layout: { visibility: "none",
+    map.addLayer({ id: "districts-label", type: "symbol", source: "districts", maxzoom: 12.6, filter: [">=", ["get", "draw"], 60000], layout: { visibility: "none",
         "text-field": ["format", ["get", "name"], { "font-scale": 1 }, "\n", {},
-          ["concat", "≈", ["to-string", ["round", ["/", ["coalesce", ["get", "draw"], 0], 1000]]], "k daytime draw (est.)"], { "font-scale": 0.76 }],
+          ["concat", "≈", ["to-string", ["round", ["/", ["coalesce", ["get", "draw"], 0], 1000]]], "k by day", ["case", [">", ["coalesce", ["get", "pax"], 0], 0], ["concat", " · ≈", ["to-string", ["round", ["/", ["get", "pax"], 1000]]], "k flyers/day"], ""]], { "font-scale": 0.76 }],
         "text-size": ["interpolate", ["linear"], ["zoom"], 8, 11.5, 11, 14.5],
         "text-font": ["Noto Sans Regular"],
         "text-variable-anchor": ["center", "bottom", "top", "left", "right"],
-        "text-radial-offset": 0.6, "text-allow-overlap": false, "text-padding": 3,
+        "text-radial-offset": 0.6, "text-allow-overlap": false, "text-padding": 2,
         "symbol-sort-key": ["-", 0, ["coalesce", ["get", "draw"], 0]] },
       paint: { "text-color": "#fdf2f8", "text-halo-color": "#111820", "text-halo-width": 1.6, "text-opacity": DISTRICT_FADE(1) } });
-    map.addLayer({ id: "districts-label-minor", type: "symbol", source: "districts", minzoom: 9.6, maxzoom: 12.6, filter: ["<", ["get", "draw"], 20000], layout: { visibility: "none",
+    map.addLayer({ id: "districts-label-minor", type: "symbol", source: "districts", minzoom: 9.8, maxzoom: 12.6, filter: ["<", ["get", "draw"], 60000], layout: { visibility: "none",
         "text-field": ["format", ["get", "name"], { "font-scale": 1 }, "\n", {},
-          ["concat", "≈", ["to-string", ["round", ["/", ["coalesce", ["get", "draw"], 0], 1000]]], "k daytime draw (est.)"], { "font-scale": 0.76 }],
+          ["concat", "≈", ["to-string", ["round", ["/", ["coalesce", ["get", "draw"], 0], 1000]]], "k by day", ["case", [">", ["coalesce", ["get", "pax"], 0], 0], ["concat", " · ≈", ["to-string", ["round", ["/", ["get", "pax"], 1000]]], "k flyers/day"], ""]], { "font-scale": 0.76 }],
         "text-size": ["interpolate", ["linear"], ["zoom"], 8, 11.5, 11, 14.5],
         "text-font": ["Noto Sans Regular"],
         "text-variable-anchor": ["center", "bottom", "top", "left", "right"],
@@ -443,9 +453,16 @@ function addPeopleLayers() {
     state.peopleClick = true;
     map.on("click", (event) => {
       const box = [[event.point.x - 7, event.point.y - 7], [event.point.x + 7, event.point.y + 7]];
+      const z = map.getZoom();
+      const maxRk = z < 10.5 ? 1 : z < 12.8 ? 2 : 3;
+      const aoiIds = AOI_IDS.filter((id) => map.getLayer(id));
+      const ap = (aoiIds.length ? map.queryRenderedFeatures(box, { layers: aoiIds }) : []).filter((f) => (Number(f.properties.rk) || 3) <= maxRk);
+      if (ap.length) { openAoi(ap[0].properties); return; }
       const destIds = DEST_IDS.filter((id) => map.getLayer(id));
       const pts = destIds.length ? map.queryRenderedFeatures(box, { layers: destIds }) : [];
       if (pts.length) { openDest(pts[0].properties, pts[0].geometry.coordinates); return; }
+      const bd = map.getLayer("aoi-bounds") && z >= 12 ? map.queryRenderedFeatures(event.point, { layers: ["aoi-bounds"] }) : [];
+      if (bd.length && state.aoiIndex && state.aoiIndex[bd[0].properties.id]) { openAoi(state.aoiIndex[bd[0].properties.id]); return; }
       const ds = map.getLayer("districts") ? map.queryRenderedFeatures(box, { layers: ["districts", "districts-label", "districts-label-minor"].filter((id) => map.getLayer(id)) }) : [];
       if (ds.length) { openIntel(ds[0].properties); return; }
       const hx = map.getLayer("draw") ? map.queryRenderedFeatures(event.point, { layers: ["draw"] }) : [];
@@ -554,10 +571,96 @@ function openIntel(p) {
   nodes.push(irow("Nearest rail", p.st + ", " + p.std + " km · " + fmtN(p.stdep) + " trains/weekday", "s", "MARTA GTFS. Busiest scheduled hour " + p.stpk + " (" + p.stpkn + " trains). Schedule, not riders."));
   nodes.push(ridershipFor(p.st));
   nodes.push(irow("When it peaks", peaks.length ? peaks.join(". ") + "." : "Unknown", peaks.length ? "d" : "u", "Inferred from the mix above, not measured visits. No free foot-traffic feed."));
-  if (/Hartsfield/.test(p.name)) nodes.push(irow("Air passengers", "See the airport ring", "p", "Published monthly totals from the ATL report are not counted in the daytime draw."));
+  if (Number(p.pax)) nodes.push(irow("Air passengers (separate from the draw)", "≈" + fmtN(p.pax) + " per day", "e", "ATL monthly traffic report, July 2026: 9,760,810 passengers ÷ 31 days. Arrivals + departures, including connecting passengers, who mostly never leave the airport. Connecting vs local split: unknown. Not added to the daytime draw, which counts workers and students."));
   const c = (state.districts || []).find((f) => f.properties.name === p.name);
   if (c) nodes.push(eventsNear(c.geometry.coordinates[0], c.geometry.coordinates[1], Number(p.r) || 1.5));
   richCard(p.name, nodes);
+}
+
+/* ---------- AOI registry (Directive REV 2.0): five activity layers ---------- */
+const AOI_LAYERS = {
+  1: { id: "aoi_1", color: "#22d3ee", label: "01 Transportation" },
+  2: { id: "aoi_2", color: "#facc15", label: "02 Events" },
+  3: { id: "aoi_3", color: "#fb7185", label: "03 Workforce" },
+  4: { id: "aoi_4", color: "#f0abfc", label: "04 Consumer" },
+  5: { id: "aoi_5", color: "#a78bfa", label: "05 Social" },
+};
+const AOI_CLUSTERS = ["Metro, outside the 16 clusters", "Airport / College Park", "Downtown", "Midtown", "Buckhead", "Cumberland", "Perimeter", "South Fulton / Union City", "Morrow / Forest Park / Ellenwood", "Duluth / Norcross", "Alpharetta", "McDonough / Locust Grove", "Lithia Springs / Douglasville", "Kennesaw / Marietta", "Buford / Lawrenceville", "Decatur / Emory", "Fayetteville / Peachtree City"];
+const AOI_COLOR = ["match", ["get", "L"], 1, "#22d3ee", 2, "#facc15", 3, "#fb7185", 4, "#f0abfc", 5, "#a78bfa", "#9ca3af"];
+function aoiOpacity(k, base) {
+  const f = (x) => Math.round(x * (k == null ? 1 : k) * 100) / 100;
+  const rk = ["coalesce", ["get", "rk"], 3];
+  const m = ["==", ["get", "obs"], "mapped"];
+  const b = base == null ? 1 : base;
+  return ["interpolate", ["linear"], ["zoom"],
+    9, ["case", ["==", rk, 1], f((b) * 0.95), 0],
+    10.5, ["case", ["==", rk, 1], f(b * 0.95), 0],
+    11.5, ["case", ["<=", rk, 2], ["case", m, f(b * 0.6), f(b * 0.95)], 0],
+    12.8, ["case", ["<=", rk, 2], ["case", m, f(b * 0.6), f(b * 0.95)], 0],
+    13.6, ["case", m, f(b * 0.6), f(b * 0.95)]];
+}
+function aoiRadius() {
+  const rk = ["coalesce", ["get", "rk"], 3];
+  return ["interpolate", ["linear"], ["zoom"], 9, ["match", rk, 1, 4.2, 2, 2.6, 2], 14, ["match", rk, 1, 9, 2, 6.5, 4.2]];
+}
+function updateAoiFilters() {
+  const on = [1, 2, 3, 4, 5].filter((n) => layerOn(AOI_LAYERS[n].id));
+  for (const id of ["aoi-label", "aoi-label-minor", "aoi-bounds", "aoi-bounds-line"]) {
+    if (!map.getLayer(id)) continue;
+    const base = id === "aoi-label" ? ["<=", ["get", "rk"], 2] : id === "aoi-label-minor" ? ["==", ["get", "rk"], 3] : true;
+    map.setFilter(id, ["all", ["in", ["get", "L"], ["literal", on]], base]);
+    const vis = on.length && (id.indexOf("bounds") < 0 || layerOn("aoi_b"));
+    map.setLayoutProperty(id, "visibility", vis ? "visible" : "none");
+  }
+}
+function addAoiLayers() {
+  if (!map.getSource("aoi_bounds")) {
+    map.addSource("aoi_bounds", { type: "geojson", data: empty(), attribution: "OpenStreetMap boundaries" });
+    const before = map.getLayer("d_p") ? "d_p" : undefined;
+    map.addLayer({ id: "aoi-bounds", type: "fill", source: "aoi_bounds", minzoom: 11.5, layout: { visibility: "none" }, paint: { "fill-color": AOI_COLOR, "fill-opacity": ["interpolate", ["linear"], ["zoom"], 11.5, 0, 12.5, 0.1] } }, before);
+    map.addLayer({ id: "aoi-bounds-line", type: "line", source: "aoi_bounds", minzoom: 11.5, layout: { visibility: "none" }, paint: { "line-color": AOI_COLOR, "line-width": 1.1, "line-opacity": ["interpolate", ["linear"], ["zoom"], 11.5, 0, 12.5, 0.75] } }, before);
+  }
+  if (!map.getSource("aoi")) {
+    map.addSource("aoi", { type: "geojson", data: empty(), attribution: "OSHA ITA 2024, CMS, IPEDS, MARTA GTFS, OpenStreetMap" });
+    for (const n of [4, 5, 3, 2, 1]) {
+      const id = AOI_LAYERS[n].id;
+      map.addLayer({ id, type: "circle", source: "aoi", filter: ["==", ["get", "L"], n], layout: { visibility: "none", "circle-sort-key": ["-", 4, ["coalesce", ["get", "rk"], 3]] },
+        paint: { "circle-radius": aoiRadius(), "circle-color": AOI_LAYERS[n].color, "circle-opacity": aoiOpacity(1),
+          "circle-stroke-color": ["case", ["==", ["get", "obs"], "mapped"], AOI_LAYERS[n].color, "#f8fafc"],
+          "circle-stroke-width": ["case", ["==", ["get", "obs"], "mapped"], 0.8, 1.2], "circle-stroke-opacity": aoiOpacity(1, 0.9) } });
+      map.on("mouseenter", id, onPointer);
+      map.on("mouseleave", id, onPointer);
+    }
+    const lab = (id, minzoom, size) => map.addLayer({ id, type: "symbol", source: "aoi", minzoom, layout: { visibility: "none",
+        "text-field": ["get", "n"], "text-size": size, "text-font": ["Noto Sans Regular"], "text-offset": [0, 0.95], "text-anchor": "top",
+        "text-optional": true, "text-padding": 3, "text-max-width": 9, "symbol-sort-key": ["coalesce", ["get", "rk"], 3] },
+      paint: { "text-color": AOI_COLOR, "text-halo-color": "#0d1117", "text-halo-width": 1.4 } });
+    lab("aoi-label", 12.3, 11.5);
+    lab("aoi-label-minor", 15, 10.5);
+  }
+}
+function orderAoiLayers() {
+  for (const id of ["aoi_4", "aoi_5", "aoi_3", "aoi_2", "aoi_1", "aoi-label", "aoi-label-minor"]) if (map.getLayer(id)) map.moveLayer(id);
+  for (const id of ["districts", "districts-label", "districts-label-minor"]) if (map.getLayer(id)) map.moveLayer(id);
+}
+function openAoi(p) {
+  const L = AOI_LAYERS[p.L] || { label: "Unassigned" };
+  const nodes = [el("p", "kind", L.label + " · " + (p.st || "site") + (p.tg ? " · " + p.tg : ""))];
+  const obsKind = { reported: "m", measured: "m", scheduled: "s", published: "p", mapped: "o", estimated: "e" }[p.obs] || "u";
+  nodes.push(irow("Where", [p.city, p.county ? p.county + " County" : null].filter(Boolean).join(", ") || "City unknown", "o", "Cluster: " + (AOI_CLUSTERS[Number(p.k) || 0] || "unknown") + (p.parent ? ". Inside " + p.parentName + " (parent; not added to its totals)." : "") + (Number(p.ch) ? " Contains " + p.ch + " child records, not summed here." : "")));
+  nodes.push(irow("Operational status", p.status || "Unknown", p.obs === "mapped" ? "u" : obsKind, p.obs === "mapped" ? "OpenStreetMap does not confirm a place is open." : ""));
+  nodes.push(p.cap != null && p.cap !== "" ? irow("Capacity", fmtN(p.cap) + (p.capk ? " " + p.capk : ""), p.obs === "mapped" ? "o" : "p", "Capacity is an upper bound, not occupancy. " + (p.capsrc || "")) : irow("Capacity", "Unknown", "u", "No free published capacity found."));
+  nodes.push(p.emp != null && p.emp !== "" ? irow("Reported employment", fmtN(p.emp) + " " + (p.empk || ""), "m", (p.empsrc || "") + ". Total employees, not people on site at once or per shift.") : irow("Reported employment", "Unknown", "u", "Not in OSHA ITA 2024 at 250+ employees, or not matched. Coverage is incomplete."));
+  if (p.enr != null && p.enr !== "") nodes.push(irow("Enrollment", fmtN(p.enr), "m", p.enrk || ""));
+  nodes.push(p.hrs ? irow("Hours", p.hrs, p.hrst && p.hrst.indexOf("inferred") >= 0 ? "d" : "o", p.hrst || "") : irow("Hours", "Unknown", "u", "No verified hours yet."));
+  if (p.sched) nodes.push(irow("Schedule", p.sched, "s", "Published GTFS. Trains, not riders."));
+  if (p.L === 3 && !p.sched) nodes.push(irow("Shift windows", "Unknown", "u", "Not inferred from total employees. Shown only when a confirmed shift schedule is found."));
+  nodes.push(irow("Observation", p.obs + " · confidence " + p.conf + " (uncalibrated)", obsKind, "Freshness: " + p.stale + ". Source date: " + p.srcd + ". Retrieved " + p.ret + " UTC."));
+  const src = el("small", "srcline", "");
+  if (p.src) { const a = document.createElement("a"); a.href = p.src; a.target = "_blank"; a.rel = "noopener"; a.textContent = "Source"; src.append(a, document.createTextNode(" · ID " + p.id)); }
+  else src.textContent = "ID " + p.id + (p.srcnote ? " · " + p.srcnote : "");
+  nodes.push(src);
+  richCard(p.n, nodes);
 }
 
 function addOverlays() {
@@ -1054,6 +1157,7 @@ let ticking = false;
 map.on("style.load", () => {
   addOverlays();
   addPeopleLayers();
+  addAoiLayers();
   applyStyleLook();
   applyVisibility();
   applyEmphasis();
@@ -1062,7 +1166,7 @@ map.on("style.load", () => {
   if (!state.boundMapClick) {
     state.boundMapClick = true;
     map.on("click", (event) => {
-      const layers = ["draw", "districts", ...DEST_IDS, "population", "activity", "activity-3d", "roads", "stations", "schedule", "hubs-ring", "incident-lines", "flows", ...POINT_LAYERS].filter((id) => map.getLayer(id));
+      const layers = ["draw", "districts", ...DEST_IDS, ...AOI_IDS, "aoi-bounds", "population", "activity", "activity-3d", "roads", "stations", "schedule", "hubs-ring", "incident-lines", "flows", ...POINT_LAYERS].filter((id) => map.getLayer(id));
       if (layers.length && map.queryRenderedFeatures(event.point, { layers }).length) return;
       const tract = nearestTract(event.lngLat.lat, event.lngLat.lng);
       if (tract) openTract(tract);
@@ -1088,12 +1192,14 @@ function setLayer(id, on) {
     venues: ["venues", "venue-names"],
     activity: ["activity", "centers", "centers-label"],
     districts: ["districts", "districts-label", "districts-label-minor"],
+    aoi_b: ["aoi-bounds", "aoi-bounds-line"],
   };
   for (const layerId of extra[id] || [id]) {
     if (map.getLayer(layerId)) map.setLayoutProperty(layerId, "visibility", on ? "visible" : "none");
   }
   if (id === "activity") syncDimension();
   if (id.startsWith("d_")) updateDestLabels();
+  if (id.startsWith("aoi")) { updateAoiFilters(); if (on) loadStatic("aoi_bounds", "data/aoi_bounds.geojson").catch(() => {}); }
   if (id === "crime") renderCrime(on);
   const files = {
     activity: "data/activity.geojson",
@@ -1113,8 +1219,10 @@ function setLayer(id, on) {
     districts: "data/districts.geojson",
   };
   for (const d of DEST_IDS) files[d] = "data/destinations.geojson";
+  for (const d of AOI_IDS) files[d] = "data/aoi.geojson";
+  files.aoi_b = "data/aoi_bounds.geojson";
   if (on && files[id] && (!HEAVY_LAYERS.has(id) || state.heavyReady)) {
-    const sourceId = files[id].includes("activity") ? "activity" : (files[id].includes("destinations") ? "dest" : id);
+    const sourceId = files[id].includes("activity") ? "activity" : (files[id].includes("destinations") ? "dest" : files[id].includes("aoi_bounds") ? "aoi_bounds" : files[id].includes("aoi.geojson") ? "aoi" : id);
     loadStatic(sourceId, files[id]).then(() => { if (id === "population") paintSchedule(); }).catch(() => {});
   }
   if (on && id === "schedule" && state.heavyReady) loadStatic("population", "data/tracts.geojson").then(() => paintSchedule()).catch(() => {});
@@ -1134,6 +1242,7 @@ function applyEmphasis() {
   const k = (id) => (state.dim.has(id) ? 0.2 : 1);
   const paint = (id, prop, value) => { if (map.getLayer(id)) { try { map.setPaintProperty(id, prop, value); } catch (err) { /* layer not ready */ } } };
   paint("draw", "fill-opacity", drawOpacity(k("draw")));
+  for (const id of AOI_IDS) { paint(id, "circle-opacity", aoiOpacity(k(id))); paint(id, "circle-stroke-opacity", aoiOpacity(k(id), 0.9)); }
   for (const c of Object.keys(DEST_CATS)) { paint(DEST_CATS[c].id, "circle-opacity", destOpacity(c, k(DEST_CATS[c].id))); paint(DEST_CATS[c].id, "circle-stroke-opacity", destOpacity(c, k(DEST_CATS[c].id))); }
   paint("districts", "circle-stroke-opacity", DISTRICT_FADE(0.85 * k("districts")));
   paint("districts-label", "text-opacity", DISTRICT_FADE(k("districts")));
@@ -1168,7 +1277,7 @@ function applyMode(mode, shouldFly = true) {
   state.dim = new Set((MODE_SPEC[mode] || {}).context || []);
   for (const [id] of TOGGLES) setLayer(id, mode === "sources" ? false : allow.has(id));
   applyEmphasis();
-  const preset = { airport: "airport", transit: "midtown", movement: "metro", all: "metro", traffic: "metro", places: "metro", work: "metro" }[mode] || "downtown";
+  const preset = { airport: "airport", transit: "midtown", movement: "metro", all: "metro", traffic: "metro", places: "metro", work: "metro", aoi: "metro" }[mode] || "downtown";
   if (shouldFly && mode !== "sources") fly(preset);
   renderLegend();
 }
@@ -1428,6 +1537,7 @@ function loadStatic(id, url) {
     if (map.getSource(id)) map.getSource(id).setData(payload);
     if (id === "population") state.tracts = (payload.features || []).map((feature) => feature.properties);
     if (id === "districts") state.districts = payload.features || [];
+    if (id === "aoi") { state.aoiIndex = {}; for (const f of payload.features || []) state.aoiIndex[f.properties.id] = f.properties; }
     loadedDocs[id] = url;
   })().finally(() => { delete inflightDocs[key]; });
   return inflightDocs[key];
@@ -1527,6 +1637,7 @@ async function poll() {
     await loadStatic("draw", "data/draw.geojson");
     await Promise.all([loadStatic("dest", "data/destinations.geojson"), loadStatic("districts", "data/districts.geojson")]);
     if (["activity", "office", "industrial", "transport"].some((id) => layerOn(id))) await loadStatic("activity", "data/activity.geojson");
+    if (AOI_IDS.some((id) => layerOn(id))) await Promise.all([loadStatic("aoi", "data/aoi.geojson"), loadStatic("aoi_bounds", "data/aoi_bounds.geojson")]);
     if (!state.stubsLoaded) {
       state.stubsLoaded = true;
       try { state.ridership = await (await fetch(asset("data/ridership.json"))).json(); } catch (err) { state.ridership = null; }
@@ -1989,11 +2100,14 @@ function renderLegend() {
   root.replaceChildren();
   const lodes = vintages.lodes || "LODES WAC 2024";
   const destOn = DEST_IDS.filter((id) => layerOn(id) && !dim.has(id));
+  const aoiOn = AOI_IDS.filter((id) => layerOn(id) && !dim.has(id));
   const blocks = {
     draw: () => legendBlock("Daytime draw, people per acre", "Jobs + K-12 + college enrollment expected on a typical weekday. Estimate, not a live count. Shoppers, visitors and event crowds are not included.",
       [[DRAW_RAMP[1], "2 – 5"], [DRAW_RAMP[2], "5 – 15"], [DRAW_RAMP[3], "15 – 40"], [DRAW_RAMP[4], "40 – 100"], [DRAW_RAMP[5], "100+"]], "LODES 2024 · NCES CCD 2023–24 · IPEDS fall 2023"),
     dest: () => legendBlock("Where people go", "Size is the measured draw. Gray fill means size unknown, not zero. Station boardings and event listings: unknown until connected.",
       destOn.map((id) => { const c = Object.keys(DEST_CATS).find((x) => DEST_CATS[x].id === id); return [DEST_CATS[c].color, DEST_CATS[c].label + ", " + DEST_CATS[c].size]; }), "NCES · IPEDS · CMS POS Q1 2025 · OSM 13 Dec 2026 · MARTA GTFS"),
+    aoi: () => legendBlock("Activity layers (site registry)", "Size = map priority, not crowd size. Biggest sites show zoomed out; all sites by zoom 14. White ring = official or reported source. Faded, no ring = mapped in OpenStreetMap, unverified. Tap for capacity, employment, hours, source.",
+      aoiOn.map((id) => { const n = Number(id.slice(4)); return [AOI_LAYERS[n].color, AOI_LAYERS[n].label]; }), "OSHA ITA 2024 · CMS · IPEDS · MARTA GTFS · venue listings · OSM 13 Dec 2026"),
     districts: () => legendBlock("Districts", "Tap a ring for its profile: daytime draw, mix, transit, peak times. Rings show up to zoom 12.", [["rgba(245,208,254,0.45)", "District ring, size = daytime draw"]], "Derived from the layers above"),
     activity: () => legendBlock("Public-facing jobs per acre",
       "Retail, arts, and food work sites. Zoomed out: only 10+ per acre, with rings for activity centers (all jobs within about 2 km). Annual typical weekday, estimate. Not current presence.",
@@ -2014,7 +2128,7 @@ function renderLegend() {
     radar: () => legendBlock("Weather", "Radar, stream gauges and road weather appear when the live feed is connected. Live feeds: coming soon.", [[null, "Not connected"]], "RainViewer, USGS, GDOT"),
   };
   const mode = MODE_SPEC[state.mode] || MODE_SPEC.all;
-  const shown = Object.keys(blocks).filter((id) => (id === "dest" ? destOn.length > 0 : layerOn(id) && !dim.has(id)) && !(id === "radar" && state.mode !== "weather"));
+  const shown = Object.keys(blocks).filter((id) => (id === "dest" ? destOn.length > 0 : id === "aoi" ? aoiOn.length > 0 : layerOn(id) && !dim.has(id)) && !(id === "radar" && state.mode !== "weather"));
   if (state.mode === "weather" && !shown.includes("radar")) shown.push("radar");
   shown.sort((x, y) => (y === mode.primary) - (x === mode.primary));
   shown.forEach((id, i) => {

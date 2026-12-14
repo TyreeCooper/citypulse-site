@@ -304,3 +304,16 @@ body:not(.has-time) #when, body:not(.has-time) #m-time-btn { display: none !impo
 #card .intel-link { display: block; margin: 8px 0 4px; color: #f5d0fe; font-size: 13px; }
 #card { max-height: 52vh; }
 @media (max-width: 640px) { #card { max-height: 46vh; } }
+
+/* Legend fits the screen on desktop; it scrolls with a visible hint instead of clipping. */
+#legend { max-height: calc(100vh - 230px); scrollbar-width: thin; }
+.legend-block em, .legend-block small { font-size: 11.5px; }
+#float #locate svg { display: block; margin: auto; }
+#modes-more { display: none; }
+#modes button { white-space: nowrap; }
+@media (max-width: 640px) {
+  #modes { padding-right: 34px; -webkit-mask-image: linear-gradient(90deg, #000 82%, transparent); mask-image: linear-gradient(90deg, #000 82%, transparent); }
+  #modes-more { display: flex; position: absolute; z-index: 6; top: 58px; right: 10px; width: 26px; height: 34px; align-items: center; justify-content: center;
+    color: #f8fafc; font-size: 22px; pointer-events: none; text-shadow: 0 0 6px #000; }
+  #zoom-in, #zoom-out { display: none !important; }
+}
