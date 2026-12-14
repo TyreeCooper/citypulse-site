@@ -517,3 +517,4 @@ body.pm-active #dock{display:none!important}
 .pf-more::after{content:"";position:sticky;bottom:-1px;display:block;height:26px;margin-top:-26px;background:linear-gradient(to bottom,rgba(11,17,26,0),rgba(11,17,26,.96));pointer-events:none}
 .pf-hid{color:#94a3b8;font-size:11px;margin:6px 0 0}
 
+#card a,#intel a,#source-drawer a{color:#93c5fd}
