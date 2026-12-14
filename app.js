@@ -10,6 +10,7 @@ const TOGGLES = [
   ["res_home", "Include residents & hotel guests (optional)", false],
   ["rel_hour", "Color relative to this hour's peak", false],
   ["districts", "Districts with area intel", true],
+  ["nightlife", "Nightlife (open now)", true],
   ["d_s", "K-12 schools, by enrollment", true],
   ["d_u", "Colleges, by enrollment", true],
   ["d_h", "Hospitals, visitors by hours", true],
@@ -67,9 +68,9 @@ const DISABLED = [
 const DEST_IDS = ["d_s", "d_u", "d_h", "d_v", "d_m", "d_a", "d_p", "d_t"];
 const AOI_IDS = ["aoi_1", "aoi_2", "aoi_3", "aoi_4", "aoi_5"];
 const MODE_SPEC = {
-  all: { full: ["draw", "districts", "d_s", "d_p", "d_a"].concat(AOI_IDS, ["aoi_b", "routes", "vehicles", "events"]), context: [], primary: "draw" },
+  all: { full: ["draw", "districts", "nightlife", "d_s", "d_p", "d_a"].concat(AOI_IDS, ["aoi_b", "routes", "vehicles", "events"]), context: [], primary: "draw" },
   aoi: { full: AOI_IDS.concat(["aoi_b", "districts"]), context: ["draw", "routes"], primary: "aoi" },
-  places: { full: DEST_IDS.concat(["districts"]), context: ["draw", "routes"], primary: "dest" },
+  places: { full: DEST_IDS.concat(["districts", "nightlife"]), context: ["draw", "routes"], primary: "dest" },
   work: { full: ["activity", "aoi_3"], context: ["routes"], primary: "activity" },
   traffic: { full: ["roads", "stations", "incidents"], context: ["draw"], primary: "roads" },
   transit: { full: ["vehicles", "routes", "schedule", "stops", "aoi_1"], context: ["draw"], primary: "schedule" },
@@ -364,7 +365,7 @@ const DIST_FADE_MIN = (a) => ["interpolate", ["linear"], ["zoom"], 9.8, 0, 10.4,
 const METRO_FADE = ["interpolate", ["linear"], ["zoom"], 9.4, 1, 10.2, 0];
 const STATIC_BADGES = { aoi_1: "registry", aoi_2: "registry", aoi_3: "registry", aoi_4: "registry", aoi_5: "registry", aoi_b: "mapped", draw: "estimate", districts: "derived", d_s: "measured", d_u: "measured", d_h: "measured", d_v: "published", d_m: "mapped", d_a: "mapped", d_p: "mapped", d_t: "schedule", events: "schedule", res_home: "estimate", rel_hour: "estimate" };
 const STATIC_SOURCES = [
-  ["people by hour", "estimate · ATUS 2021–24 curves × Census 2020 block pop, LODES 2024 jobs by industry, NCES, IPEDS, OSM places; H3 res 8"],
+  ["people by hour", "estimate · ATUS 2021–24 curves (night tail: ATUS 2003–24 pooled) × Census 2020 block pop, LODES 2024 jobs by industry, NCES, IPEDS, OSM places; H3 res 8"],
   ["k-12 schools", "NCES Common Core of Data 2023–24 (Urban Institute Education Data Portal), public schools"],
   ["colleges", "IPEDS fall enrollment 2023, headcount incl. part-time and online"],
   ["hospitals", "CMS Provider of Services file, Q1 2025 (beds)"],
@@ -455,13 +456,25 @@ function addPeopleLayers() {
   }
   if (!map.getSource("metro")) {
     map.addSource("metro", { type: "geojson", data: state.metroFC || empty(), attribution: "CityPulse derived roll-up" });
+    /* style copied from the basemap place_city_large layer (Noto Sans Regular, no letter-spacing, title case) and the district labels (same colour, halo, 0.76 count line);
+       size curve = 1.25x the district label curve (11.5 at z8 -> 14.5 at z11), so Atlanta is one step above the neighbourhoods */
     map.addLayer({ id: "metro-label", type: "symbol", source: "metro", maxzoom: 10.3, layout: { visibility: "none",
-        "text-field": ["format", ["get", "name"], { "font-scale": 1, "text-font": ["literal", ["Noto Sans Bold"]] }, "\n", {},
-          ["coalesce", ["get", "lab"], ""], { "font-scale": 0.45, "text-font": ["literal", ["Noto Sans Regular"]] }],
-        "text-size": ["interpolate", ["linear"], ["zoom"], 5, 24, 9.2, 40],
-        "text-font": ["Noto Sans Bold"], "text-letter-spacing": 0.05, "text-line-height": 1.15,
-        "text-anchor": "bottom", "text-offset": [0, 0.2], "text-justify": "center", "text-allow-overlap": true, "text-ignore-placement": true },
-      paint: { "text-color": "#ffffff", "text-halo-color": "rgba(13,17,23,0.92)", "text-halo-width": 2.4, "text-opacity": METRO_FADE } });
+        "text-field": ["format", ["get", "name"], { "font-scale": 1 }, "\n", {}, ["coalesce", ["get", "lab"], ""], { "font-scale": 0.76 }],
+        "text-size": ["interpolate", ["linear"], ["zoom"], 5, 12, 8, 14.4, 11, 18.1],
+        "text-font": ["Noto Sans Regular"], "text-line-height": 1.2,
+        "text-anchor": "bottom", "text-offset": [0, 0.3], "text-justify": "center", "text-allow-overlap": true, "text-ignore-placement": true },
+      paint: { "text-color": "#fdf2f8", "text-halo-color": "#111820", "text-halo-width": 1.6, "text-opacity": METRO_FADE } });
+  }
+  if (!map.getSource("nightlife")) {
+    map.addSource("nightlife", { type: "geojson", data: state.nightFeats ? { type: "FeatureCollection", features: state.nightFeats } : empty(), attribution: "OpenStreetMap; Georgia DOR alcohol licenses" });
+    map.addLayer({ id: "nightlife", type: "circle", source: "nightlife", minzoom: 10.4, filter: ["==", ["get", "o"], 1], layout: { visibility: "none" },
+      paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 10.4, 1.6, 13, 2.8, 15, 4, 17, 6], "circle-color": "#c084fc", "circle-opacity": 0.3, "circle-stroke-color": "#e9d5ff", "circle-stroke-width": 0.6, "circle-stroke-opacity": 0.35 } });
+  }
+  /* hide the basemap's own "Atlanta" place label (and its dot) while ours shows, so there is no duplicate; re-applied on every style load */
+  for (const id of ["place_city_large", "place_city", "label_city_capital", "label_city", "label_town"]) {
+    if (!map.getLayer(id)) continue;
+    const hide = ["interpolate", ["linear"], ["zoom"], 9.4, ["case", ["==", ["coalesce", ["get", "name_en"], ["get", "name"]], "Atlanta"], 0, 1], 10.2, 1];
+    try { map.setPaintProperty(id, "text-opacity", hide); map.setPaintProperty(id, "icon-opacity", id.startsWith("place_") ? ["interpolate", ["linear"], ["zoom"], 9.4, ["case", ["==", ["coalesce", ["get", "name_en"], ["get", "name"]], "Atlanta"], 0, 0.7], 10.2, 0.7] : hide); } catch (err) { /* style not ready */ }
   }
   if (!state.peopleClick) {
     state.peopleClick = true;
@@ -478,6 +491,8 @@ function addPeopleLayers() {
       const destIds = DEST_IDS.filter((id) => map.getLayer(id));
       const pts = destIds.length ? map.queryRenderedFeatures(box, { layers: destIds }) : [];
       if (pts.length) { openDest(pts[0].properties, pts[0].geometry.coordinates); return; }
+      const nl = map.getLayer("nightlife") && z >= 10.4 && layerOn("nightlife") ? map.queryRenderedFeatures(box, { layers: ["nightlife"] }) : [];
+      if (nl.length) { openNight(nl[0].properties); return; }
       const bd = map.getLayer("aoi-bounds") && z >= 12 ? map.queryRenderedFeatures(event.point, { layers: ["aoi-bounds"] }) : [];
       if (bd.length && state.aoiIndex && state.aoiIndex[bd[0].properties.id]) { openAoi(state.aoiIndex[bd[0].properties.id]); return; }
       if (z < 9.8 && map.getLayer("metro-label") && map.queryRenderedFeatures(box, { layers: ["metro-label"] }).length) { openMetro(); return; }
@@ -492,7 +507,7 @@ function addPeopleLayers() {
   }
 }
 function orderPeopleLayers() {
-  for (const id of ["d_p", "d_m", "d_a", "d_s", "d_h", "d_u", "d_v", "d_t", "dest-label", "districts", "districts-label-minor", "districts-label", "metro-label"]) if (map.getLayer(id)) map.moveLayer(id);
+  for (const id of ["nightlife", "d_p", "d_m", "d_a", "d_s", "d_h", "d_u", "d_v", "d_t", "dest-label", "districts", "districts-label-minor", "districts-label", "metro-label"]) if (map.getLayer(id)) map.moveLayer(id);
 }
 function richCard(title, nodes) {
   const card = document.getElementById("card");
@@ -686,6 +701,9 @@ function ccCoef(T, h, dt) {
   var school = dt === "weekday" ? T.bell[h] : 0;
   var co = { r: Math.max(0, g("all:home") - T.kshare * school), s: school, u: g("college:school") };
   for (var k in T.groups) co[k] = g("emp_" + T.groups[k] + ":work");
+  /* v27 night shift: hospital staff (hexes with CMS beds) and airport staff (terminal hexes) use their own industry curves; equal to the group curve outside the night tail */
+  if (c["emp_hospital:work"]) co.jhh = g("emp_hospital:work");
+  if (c["emp_airport:work"]) co.jta = g("emp_airport:work");
   return co;
 }
 function ccCtx(T, h, dt) {
@@ -701,7 +719,8 @@ function ccCtx(T, h, dt) {
 function ccHex(C, i, p, ctx, opt) {
   opt = opt || {}; var co = ctx.co; var g = {};
   var add = function (k, v) { if (v > 0) g[k] = (g[k] || 0) + v; };
-  var w = 0; ["jo", "jm", "jt", "jr", "jh", "jl", "jx"].forEach(function (k) { w += (Number(p[k]) || 0) * (co[k] || 0); }); add("work", w);
+  var w = 0; var hospHex = (Number(p.hb) || 0) > 0 && co.jhh != null, airHex = !!(C.air && C.air[String(i)]) && co.jta != null;
+  ["jo", "jm", "jt", "jr", "jh", "jl", "jx"].forEach(function (k) { var cf = k === "jh" && hospHex ? co.jhh : k === "jt" && airHex ? co.jta : co[k]; w += (Number(p[k]) || 0) * (cf || 0); }); add("work", w);
   var wSvc = ["jr", "jh", "jl"].reduce(function (a, k) { return a + (Number(p[k]) || 0) * (co[k] || 0); }, 0);
   add("school", (Number(p.s) || 0) * co.s + (Number(p.u) || 0) * co.u);
   var open = 0, all = 0, src = [0, 0, 0], staff = 0;
@@ -737,7 +756,7 @@ function ccEncode(v) { return v > 0 ? Math.min(255, Math.max(1, Math.round(Math.
 
 /* ---------- confluence UI (v21): precomputed hourly values, plain-sum people headline (no traffic), overlap index for color only ---------- */
 const CONF_META = {
-  work: ["Workplaces", "#e0607a"], school: ["Schools & colleges", "#60a5fa"], retail: ["Shops (open)", "#f0abfc"], mall: ["Malls (open)", "#e879f9"],
+  work: ["Workplaces (incl. night-shift estimate)", "#e0607a"], school: ["Schools & colleges", "#60a5fa"], retail: ["Shops (open)", "#f0abfc"], mall: ["Malls (open)", "#e879f9"],
   dining: ["Restaurants (open)", "#fb923c"], night: ["Bars & nightlife (open)", "#c084fc"], ent: ["Attractions & venues (open)", "#facc15"], park: ["Parks (open)", "#4ade80"],
   fitness: ["Gyms (open)", "#2dd4bf"], worship: ["Worship (service hours)", "#fde68a"], hotel: ["Hotel guests (residents toggle)", "#94a3b8"], health: ["Hospital inpatients, visitors & outpatients", "#f87171"],
   transit: ["Rail stations (scheduled trains)", "#67e8f9"], traffic: ["Traffic corridors (color only, not people)", "#9DBEDF"], air: ["Airport travelers in terminals", "#a5b4fc"], events: ["Scheduled events", "#fbbf24"], home: ["Residents at home (optional)", "#5b95c2"],
@@ -872,17 +891,89 @@ function confDistrictNow(h) {
   const M = (v) => (v >= 1e6 ? (Math.round(v / 1e4) / 100) + "M" : v >= 1e4 ? Math.round(v / 1000) + "k" : Math.round(v / 100) * 100);
   const lab = known ? "≈" + M(sum) + " people " + when + (known < total ? " (" + known + " of " + total + " districts)" : "") : "people now: unknown";
   const c = (PRESETS.metro && PRESETS.metro.center) || [-84.39, 33.78];
-  state.metroFC = { type: "FeatureCollection", features: [{ type: "Feature", properties: { name: "ATLANTA", lab, sum: known ? Math.round(sum) : null }, geometry: { type: "Point", coordinates: [-84.39, 33.78] } }] };
+  state.metroFC = { type: "FeatureCollection", features: [{ type: "Feature", properties: { name: "Atlanta", lab, sum: known ? Math.round(sum) : null }, geometry: { type: "Point", coordinates: [-84.39, 33.78] } }] };
   if (map.getSource("metro")) map.getSource("metro").setData(state.metroFC);
+  try { updateNightlife(h); } catch (err) { /* nightlife not loaded yet */ }
+}
+/* ---------- v27: nightlife layer, airport card ---------- */
+const NIGHT_SLOT = { weekday: 0, saturday: 1, sunday: 2, holiday: 3 };
+function nightGlow(h) { return h >= 21 || h <= 3 ? 1 : h >= 19 || h === 4 ? 0.5 : 0; }
+function updateNightlife(h) {
+  state._nightH = h;
+  if (!state.nightFeats || !map.getSource("nightlife")) return;
+  const dt = state.dayType || "weekday"; const slot = NIGHT_SLOT[dt] == null ? 0 : NIGHT_SLOT[dt];
+  const cv = (NIGHT_CURVE[dt] || NIGHT_CURVE.weekday)[h];
+  let open = 0;
+  for (const f of state.nightFeats) { const p = f.properties; p.o = (Number(p.m[slot]) >> h) & 1; if (p.o) open++; p.cn = Math.round(p.w * 0.85 * cv); }
+  state.nightOpen = open;
+  map.getSource("nightlife").setData({ type: "FeatureCollection", features: state.nightFeats });
+  if (map.getLayer("nightlife")) { try { map.setPaintProperty("nightlife", "circle-opacity", 0.26 + 0.26 * nightGlow(h)); map.setPaintProperty("nightlife", "circle-stroke-opacity", 0.3 + 0.3 * nightGlow(h)); } catch (err) { /* style not ready */ } }
+}
+function openNight(p) {
+  const h = state.scheduleHour == null ? 12 : state.scheduleHour; const dt = state.dayType || "weekday";
+  const cv = (NIGHT_CURVE[dt] || NIGHT_CURVE.weekday)[h]; const real = Number(p.hs) === 0; const pk = Math.round(p.w * 0.85);
+  const nodes = [el("p", "kind", p.k + " · " + p.co + " County")];
+  const open = ((Number(asArr(p.m)[NIGHT_SLOT[dt] == null ? 0 : NIGHT_SLOT[dt]]) >> h) & 1) === 1;
+  nodes.push(irow("Open at " + timeLabel(), open ? "Open" : "Closed", real ? "o" : "e", real ? "From the place's OpenStreetMap opening_hours tag." : "Estimated from category-typical hours, not this place's real hours."));
+  nodes.push(irow("Hours", p.h || "Unknown", real ? "o" : "e", real ? "OpenStreetMap opening_hours (community-mapped, can be stale)." : "Category-typical hours (estimate). " + (Number(p.a) ? "Inside the City of Atlanta: alcohol service ends 2:30 AM Monday–Saturday, and bars (not restaurants) do not serve on Sunday, per Atlanta Code of Ordinances Sec. 10-209." : "Outside the City of Atlanta last-call rules differ by jurisdiction and are not verified here; a 2 AM close is assumed.")));
+  nodes.push(irow("Customers at the busiest hour", "≈" + fmtN(pk), "e", "Category weight (bar/pub 50, nightclub 150, taproom/lounge 40, adult club 80, restaurant bar area 15) × 85% customers; staff are counted once in jobs. Saturday-night peak; estimate, not a count."));
+  nodes.push(irow("Customers at this hour", open ? "≈" + fmtN(Math.round(p.w * 0.85 * cv)) : "0 (closed)", "e", "Peak × the " + (DAY_TYPES[dt] || dt) + " night curve (" + Math.round(cv * 100) + "% of the Saturday-night peak at this hour). Estimate."));
+  nodes.push(irow("Where this venue came from", p.s === "lic" ? "Georgia alcohol license" : "OpenStreetMap", p.s === "lic" ? "e" : "o", p.s === "lic" ? "Georgia Dept. of Revenue active on-premise alcohol licenses (Nov 2026 file), address geocoded by the Census geocoder; the name is the licensee's legal name. Hours are category-typical." : "OpenStreetMap, Geofabrik Georgia extract (Dec 2026)."));
+  richCard(p.n, nodes);
+}
+const AIR_FILE = { fc: null, ctx: null, err: null };
+let AIR_HEX = null;
+function airHour(h) { let a = 0; if (state.conf && state.conf.air) { const ids = AIR_HEX || Object.keys(state.conf.air); for (const k of ids) a += (state.conf.air[String(k)] || 0) * AIR_CURVE[h]; } return a; }
+function etHourOf(iso) { return Number(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" }).format(new Date(iso))) % 24; }
+function airportNodes(p) {
+  const nodes = []; const h = state.scheduleHour == null ? 12 : state.scheduleHour;
+  { const df = (state.districts || []).find((f) => f.properties.name === p.name); AIR_HEX = df ? confDistHex(p.name, df.geometry.coordinates[0], df.geometry.coordinates[1], Number(p.r) || 1.5) : null; }
+  nodes.push(el("p", "kind", "Airport card · every number shows its source and whether it is published, historical or an estimate. Nothing here is live."));
+  nodes.push(irow("Passengers per day (published)", "≈" + fmtN(304408), "p", "ATL monthly traffic report, October 2026 (latest in hand): 9,436,650 passengers ÷ 31 days. Arrivals + departures, including connecting passengers. Monthly average, not today's count."));
+  const tt = airHour(h);
+  nodes.push(irow("Travelers in terminals at " + timeLabel(), "≈" + fmtN(Math.round(tt / 10) * 10), "e", "Estimate: about 60% of movements are connections (assumed), layover 1.5 h, local departures 1.75 h, arrivals 0.5 h, spread by an hourly bank curve (low 1–4 AM, first bank 6–8 AM, evening peak 4–7 PM). The hourly shape is an assumption, not measured."));
+  const bars = el("div", "ai-hr"); bars.style.cssText = "display:flex;align-items:flex-end;gap:2px;height:44px;margin:4px 0 2px";
+  let mx = 0; for (let i = 0; i < 24; i++) mx = Math.max(mx, AIR_CURVE[i]);
+  for (let i = 0; i < 24; i++) { const b = el("i"); b.title = formatHour(i).replace("Weekday ", "") + " ≈" + fmtN(Math.round(airHour(i) / 10) * 10); b.style.cssText = "flex:1;display:block;border-radius:1px;background:" + (i === h ? "#a5b4fc" : "rgba(165,180,252,0.35)") + ";height:" + Math.max(2, Math.round(AIR_CURVE[i] / mx * 44)) + "px"; bars.append(b); }
+  nodes.push(bars);
+  nodes.push(el("p", "kind", "Travelers in terminals by hour (estimate). Highlighted bar = the selected hour."));
+  const box = el("div", "ai-intl"); box.append(irow("International arrivals", "loading…", "u", "Reading data/atl_intl/intl_forecast.json (CBP historical profile; display only)."));
+  nodes.push(box);
+  const btn = el("button", "", "Open the ✈ International Terminal panel"); btn.type = "button";
+  btn.addEventListener("click", () => { const c = document.getElementById("card"); if (c) c.hidden = true; if (window.__atlintl && window.__atlintl.toggle) window.__atlintl.toggle(true); });
+  nodes.push(btn);
+  const fill = (fc, ctx) => {
+    box.replaceChildren();
+    const d = (fc.day_summary || [])[0] || {}; const cm = fc.confidence_by_metric || {};
+    const ET = (iso) => new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(iso)) + " ET";
+    box.append(el("p", "kind", "International arrivals · CBP historical profile · NOT live flights"));
+    if (ctx && ctx.calibration && ctx.calibration.atl_intl_deplaned) { const c = ctx.calibration; box.append(irow("International passengers deplaned, " + c.latest_month, fmtN(c.atl_intl_deplaned) + " (≈" + fmtN(Math.round(c.atl_intl_deplaned / 31)) + "/day)", "p", "ATL traffic report, " + c.latest_month + ": all international arrivals, incl. precleared. CBP-covered share " + fmtN(c.cbp_covered) + ". Published monthly total.")); }
+    if (d.daily_pax_p50) box.append(irow("Typical today (CBP-covered)", "≈" + fmtN(d.daily_pax_p50) + (d.daily_typical_error_pct ? " ±" + Math.round(d.daily_typical_error_pct * 100) + "%" : ""), "e", "Historical baseline from CBP hourly wait-time rows (comparable weekdays); confidence " + (cm.daily_volume || fc.confidence || "unknown") + ". Holiday multiplier " + ((fc.holiday && fc.holiday.active) ? "on (" + fc.holiday.window + ", very low confidence)" : "off") + "."));
+    const now = Date.now(); const bins = (fc.bins_hourly || []).filter((b) => new Date(b.bin_end).getTime() > now).slice(0, 6);
+    const tbl = el("div", "irow");
+    bins.forEach((b) => { const a = b.onboard_arrivals || {}; const hr = etHourOf(b.bin_start); const row = el("div", "itop"); row.append(el("b", "", formatHour(hr).replace("Weekday ", "")), el("span", "ival", a.base == null ? "unknown" : "≈" + fmtN(a.base) + " (" + fmtN(a.low) + "–" + fmtN(a.high) + ")"), tagEl(a.base == null ? "u" : "e")); tbl.append(row); });
+    if (bins.length) { box.append(el("p", "kind", "Next 6 hours · passengers arriving on international flights (low–high), confidence " + (cm.hourly_counts || "low") + ", historical pattern")); box.append(tbl); }
+    else box.append(irow("Next 6 hours", "Unknown", "u", "The forecast file has no bins ahead of now."));
+    const all = (fc.bins_hourly || []); if (all.length) {
+      const sp = el("div", "ai-hr"); sp.style.cssText = "display:flex;align-items:flex-end;gap:2px;height:40px;margin:4px 0 2px"; let m2 = 0; all.forEach((b) => { m2 = Math.max(m2, (b.onboard_arrivals || {}).base || 0); });
+      const byH = {}; all.forEach((b) => { byH[etHourOf(b.bin_start)] = (b.onboard_arrivals || {}).base || 0; });
+      for (let i = 0; i < 24; i++) { const v = byH[i]; const b = el("i"); b.title = formatHour(i).replace("Weekday ", "") + (v == null ? " unknown" : " ≈" + fmtN(v)); b.style.cssText = "flex:1;display:block;border-radius:1px;background:" + (i === h ? "#fbbf24" : "rgba(251,191,36,0.35)") + ";height:" + (v == null ? 2 : Math.max(2, Math.round(v / (m2 || 1) * 40))) + "px"; sp.append(b); }
+      box.append(sp); box.append(el("p", "kind", "International arrivals by hour of day (CBP profile; late-evening banks show on the right)" + (d.peak_window_pm2h ? " · busiest window about " + formatHour(d.peak_window_pm2h[0]).replace("Weekday ", "") + "–" + formatHour(d.peak_window_pm2h[1]).replace("Weekday ", "") : "") + "."));
+    }
+    box.append(el("p", "kind", "Source: CBP Airport Wait Times through " + (fc.cbp_latest_service_date || "unknown") + " (about " + (fc.cbp_lag_days == null ? "?" : fc.cbp_lag_days) + " days behind), forecast built " + ET(fc.generated_at_utc) + ". Domestic arrivals are not counted here."));
+  };
+  const load = AIR_FILE.fc ? Promise.resolve() : Promise.all([fetch(asset("data/atl_intl/intl_forecast.json")).then((r) => r.json()), fetch(asset("data/atl_intl/airport_context.json")).then((r) => r.json()).catch(() => null)]).then(([fc, ctx]) => { AIR_FILE.fc = fc; AIR_FILE.ctx = ctx; });
+  load.then(() => fill(AIR_FILE.fc, AIR_FILE.ctx)).catch(() => { box.replaceChildren(irow("International arrivals", "Unknown", "u", "The ATL-INTL forecast file could not be read, so no value is shown (not zero).")); });
+  return nodes;
 }
 function openMetro() {
   const m = state.metro; const nodes = [];
-  if (!m || m.sum == null) { richCard("ATLANTA metro", [irow("People now", "Unknown", "u", "No district data for this hour yet.")]); return; }
+  if (!m || m.sum == null) { richCard("Atlanta metro", [irow("People now", "Unknown", "u", "No district data for this hour yet.")]); return; }
   nodes.push(el("p", "kind", "Metro roll-up of " + m.known + " districts"));
   nodes.push(irow("Combined, " + m.when, "≈" + fmtN(Math.round(m.sum / 100) * 100) + " people", "e", "Plain sum of the per-district people estimates at this hour (the same numbers as the district cards), with no confluence boost. It covers only the area inside the named districts (not every hex in the metro), and districts overlap slightly at their edges (about 2% of their hexes sit in two districts), so read it as the sum of the districts, not a count of unique people. Residents at home are " + (state.includeRes ? "included (optional toggle on)." : "not counted.") + (m.known < m.total ? " " + (m.total - m.known) + " districts have no data and are left out, not counted as zero." : "") + " Estimate, not a live count."));
   nodes.push(el("p", "kind", "Busiest districts " + m.when));
   for (const [n, t] of m.top) { const row = irow(n, "≈" + fmtN(Math.round(t / 10) * 10), "e", ""); row.style.cursor = "pointer"; row.addEventListener("click", () => openIntelByName(n)); nodes.push(row); }
-  richCard("ATLANTA · ≈" + fmtN(Math.round(m.sum / 100) * 100) + " people " + m.when, nodes);
+  richCard("Atlanta · ≈" + fmtN(Math.round(m.sum / 100) * 100) + " people " + m.when, nodes);
 }
 function confApply(h, dt) {
   if (!state.confReady || !state.timeCurves) return false;
@@ -959,7 +1050,7 @@ function openConf(p, lngLat) {
   const r10 = (v) => fmtN(v >= 100 ? Math.round(v / 10) * 10 : Math.round(v));
   const nodes = [el("p", "kind", "Hex cell, about 182 acres · " + timeLabel())];
   const lo = Math.max(0, r.tot - r.unc), hi = r.tot + r.unc;
-  nodes.push(irow("Estimated people here", "≈" + r10(r.tot), "e", "Plain sum of the people sources below at this hour, no boost, no traffic. Workers are counted once (LODES jobs); shops, restaurants, bars, hospitals and the airport add only customers, visitors and travelers." + (r.unc >= 5 ? " The staff/customer split is uncertain by about ±" + r10(r.unc) + " (half of the staff share already moved to jobs), so the range is ≈" + r10(lo) + "–" + r10(hi) + "." : "") + " Residents at home are " + (state.includeRes ? "included (optional toggle on)." : "not counted.") + " Estimate, not a live count."));
+  nodes.push(irow("Estimated people here", "≈" + r10(r.tot), "e", "Plain sum of the people sources below at this hour, no boost, no traffic. Workers are counted once (LODES jobs; the night-shift tail is an ATUS-based estimate, LODES has no shift times); shops, restaurants, bars, hospitals and the airport add only customers, visitors and travelers." + (r.unc >= 5 ? " The staff/customer split is uncertain by about ±" + r10(r.unc) + " (half of the staff share already moved to jobs), so the range is ≈" + r10(lo) + "–" + r10(hi) + "." : "") + " Residents at home are " + (state.includeRes ? "included (optional toggle on)." : "not counted.") + " Estimate, not a live count."));
   nodes.push(irow("Overlap", r.kk > 1 ? "×" + r.factor.toFixed(2) + " (" + r.kk + " kinds)" : "×1 (one kind)", "e", "Confluence index = (people + traffic signal) × overlap, up to ×3 where several kinds of people activity meet (traffic is not a kind). It sets the map color and heat only, never the people count. Index here ≈" + r10(r.index) + " (" + (Math.round(r.index / acres * 10) / 10) + " per acre)."));
   const mix = el("div", "mix"); const ent = Object.entries(r.g).sort((a, b) => b[1] - a[1]);
   for (const [k, v] of ent) {
@@ -1139,7 +1230,7 @@ function openIntel(p) {
   nodes.push(irow("Nearest rail", p.st + ", " + p.std + " km · " + fmtN(p.stdep) + " trains/weekday", "s", "MARTA GTFS. Busiest scheduled hour " + p.stpk + " (" + p.stpkn + " trains). Schedule, not riders."));
   nodes.push(ridershipFor(p.st));
   nodes.push(irow("When it peaks", peaks.length ? peaks.join(". ") + "." : "Unknown", peaks.length ? "d" : "u", "Inferred from the mix above, not measured visits. No free foot-traffic feed."));
-  if (Number(p.pax)) nodes.push(irow("Air passengers (separate from the draw)", "≈" + fmtN(p.pax) + " per day", "e", "ATL monthly traffic report, July 2026: 9,760,810 passengers ÷ 31 days. Arrivals + departures, including connecting passengers, who mostly never leave the airport. Connecting vs local split: unknown. Not added to the daytime draw, which counts workers and students."));
+  if (Number(p.pax)) nodes.push(...airportNodes(p));
   const c = (state.districts || []).find((f) => f.properties.name === p.name);
   if (c) nodes.push(eventsNear(c.geometry.coordinates[0], c.geometry.coordinates[1], Number(p.r) || 1.5));
   if (c) nodes.splice(1, 0, ...districtHourly(c, Number(p.r) || 1.5));
@@ -1882,6 +1973,7 @@ function setLayer(id, on) {
     venues: "data/venues.geojson",
     draw: "data/draw.geojson",
     districts: "data/districts.geojson",
+    nightlife: "data/nightlife.geojson",
   };
   for (const d of DEST_IDS) files[d] = "data/destinations.geojson";
   for (const d of AOI_IDS) files[d] = "data/aoi.geojson";
@@ -2207,6 +2299,7 @@ function loadStatic(id, url) {
     if (map.getSource(id)) map.getSource(id).setData(payload);
     if (id === "population") state.tracts = (payload.features || []).map((feature) => feature.properties);
     if (id === "districts") { state.districts = payload.features || []; if (state.hours) { const hh = state.scheduleHour == null ? 12 : state.scheduleHour; const D = state.hours.dist || {}; for (const f of state.districts) { const a = D[f.properties.name]; if (a) f.properties.now = a[hh]; } } }
+    if (id === "nightlife") { state.nightFeats = payload.features || []; try { updateNightlife(state._nightH == null ? (state.scheduleHour == null ? 12 : state.scheduleHour) : state._nightH); } catch (err) { /* later */ } }
     if (id === "aoi") { state.aoiIndex = {}; for (const f of payload.features || []) state.aoiIndex[f.properties.id] = f.properties; }
     loadedDocs[id] = url;
   })().finally(() => { delete inflightDocs[key]; });
@@ -2776,7 +2869,7 @@ function renderLegend() {
   const destOn = DEST_IDS.filter((id) => layerOn(id) && !dim.has(id));
   const aoiOn = AOI_IDS.filter((id) => layerOn(id) && !dim.has(id));
   const blocks = {
-    draw: () => state.timeCurves ? legendBlock((state.relMode ? "Confluence relative to this hour's peak" + (state.relManual == null && state.relNight ? " (auto at night)" : "") + ", " : "Activity confluence index, ") + timeLabel(), "Where people go at this hour: workers (LODES 2024 × ATUS curves), K-12 in bell hours, college classes, shops, restaurants, nightlife, venues, parks and gyms only while open (OSM hours, else chain hours, else category-typical), hospital visitors by visiting hours, scheduled MARTA trains (schedule only, no ridership), airport travelers, bars on a late-Friday/Saturday curve and today's scheduled games at expected attendance. Places count customers only (staff are counted once, in jobs). Traffic corridors (inner counties) tint the color but are never counted as people. Color = (people + traffic signal) × overlap (up to ×3 where kinds meet), on one fixed scale for all hours; tap a hex for the plain people estimate. Gray = sources here but closed or low now. No hex = no mapped sources (unknown, not zero). Residents and hotel guests excluded unless toggled. Estimate, not a live count.",
+    draw: () => state.timeCurves ? legendBlock((state.relMode ? "Confluence relative to this hour's peak" + (state.relManual == null && state.relNight ? " (auto at night)" : "") + ", " : "Activity confluence index, ") + timeLabel(), "Where people go at this hour: workers (LODES 2024 × ATUS curves, incl. an estimated night shift), K-12 in bell hours, college classes, shops, restaurants, nightlife, venues, parks and gyms only while open (OSM hours, else chain hours, else category-typical), hospital visitors by visiting hours, scheduled MARTA trains (schedule only, no ridership), airport travelers, bars on a late-Friday/Saturday curve and today's scheduled games at expected attendance. Places count customers only (staff are counted once, in jobs). Traffic corridors (inner counties) tint the color but are never counted as people. Color = (people + traffic signal) × overlap (up to ×3 where kinds meet), on one fixed scale for all hours; tap a hex for the plain people estimate. Gray = sources here but closed or low now. No hex = no mapped sources (unknown, not zero). Residents and hotel guests excluded unless toggled. Estimate, not a live count.",
       confLegendItems(), "Estimate · hours: OSM opening_hours, else chain brand hours, else category-typical · ATUS 2021–24 · LODES 2024 · NCES · IPEDS · CMS · MARTA GTFS · ATL 2024 passengers · GDOT AADT 2023")
       : legendBlock("Daytime draw, people per acre", "Jobs + K-12 + college enrollment. Estimate.", [[DRAW_RAMP[2], "5 – 15"], [DRAW_RAMP[4], "40 – 100"]], "LODES 2024 · NCES · IPEDS"),
     dest: () => legendBlock("Where people go", "Size is the measured draw. Gray fill means size unknown, not zero. Station boardings and event listings: unknown until connected.",
@@ -2784,6 +2877,7 @@ function renderLegend() {
     aoi: () => legendBlock("Activity layers (site registry)", "Size = map priority, not crowd size. Biggest sites show zoomed out; all sites by zoom 14. White ring = official or reported source. Faded, no ring = mapped in OpenStreetMap, unverified. Tap for capacity, employment, hours, source.",
       aoiOn.map((id) => { const n = Number(id.slice(4)); return [AOI_LAYERS[n].color, AOI_LAYERS[n].label]; }), "OSHA ITA 2024 · CMS · IPEDS · MARTA GTFS · venue listings · OSM 13 Dec 2026"),
     events: () => eventsLegend(),
+    nightlife: () => legendBlock("Nightlife (open now)", "Small purple dots: bars, pubs, clubs, taprooms and restaurant bars that are open at the selected hour. Faint by day, a little brighter 9 PM–3 AM; they never out-draw the day layers. Tap a dot for hours and a customers-at-peak estimate. Customers already count in the confluence total; this layer only shows where.", [["#c084fc", "Open nightlife venue (hours: OSM, else category-typical estimate)"]], "OpenStreetMap + Georgia DOR alcohol licenses (Nov 2026); Atlanta Code Sec. 10-209 last call"),
     districts: () => legendBlock("Districts", "Tap a ring for its profile: daytime draw, mix, transit, peak times. Rings show up to zoom 12.", [["rgba(245,208,254,0.45)", "District ring, size = daytime draw"]], "Derived from the layers above"),
     activity: () => legendBlock("Public-facing jobs per acre",
       "Retail, arts, and food work sites. Zoomed out: only 10+ per acre, with rings for activity centers (all jobs within about 2 km). Annual typical weekday, estimate. Not current presence.",
