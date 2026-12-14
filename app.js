@@ -1076,11 +1076,11 @@ function addOverlays() {
       id: "flows",
       type: "line",
       source: "flows",
-      minzoom: 10,
+      minzoom: 7.5,
       paint: {
         "line-color": "#67e8f9",
-        "line-width": ["interpolate", ["linear"], ["coalesce", ["get", "commuters"], 0], 0, 0.4, 2000, 2.4],
-        "line-opacity": 0.55,
+        "line-width": ["interpolate", ["linear"], ["zoom"], 8, ["interpolate", ["linear"], ["coalesce", ["get", "commuters"], 0], 30, 0.3, 400, 1.8], 12, ["interpolate", ["linear"], ["coalesce", ["get", "commuters"], 0], 30, 0.8, 400, 4]],
+        "line-opacity": ["interpolate", ["linear"], ["zoom"], 8, ["case", [">=", ["coalesce", ["get", "commuters"], 0], 150], 0.55, [">=", ["coalesce", ["get", "commuters"], 0], 80], 0.14, 0.04], 10.5, ["case", [">=", ["coalesce", ["get", "commuters"], 0], 80], 0.6, 0.25], 12.5, 0.65], // FLOWZ
       },
     });
   }
@@ -1467,6 +1467,7 @@ function applyEmphasis() {
   const k = (id) => (state.dim.has(id) ? 0.2 : 1);
   const paint = (id, prop, value) => { if (map.getLayer(id)) { try { map.setPaintProperty(id, prop, value); } catch (err) { /* layer not ready */ } } };
   if (state.timeCurves) paint("draw", "fill-opacity", presOpacity(presExpr(state.scheduleHour == null ? 12 : state.scheduleHour, state.dayType || "weekday"), k("draw")));
+  if (map.getLayer("draw-heat")) paint("draw-heat", "heatmap-opacity", ["interpolate", ["linear"], ["zoom"], 7, 0.95 * k("draw"), 9.6, 0.9 * k("draw"), 10.6, 0.35 * k("draw"), 11.2, 0]); // HEATDIM
   else paint("draw", "fill-opacity", drawOpacity(k("draw")));
   for (const id of AOI_IDS) { paint(id, "circle-opacity", aoiOpacity(k(id))); paint(id, "circle-stroke-opacity", aoiOpacity(k(id), 0.9)); }
   for (const c of Object.keys(DEST_CATS)) { paint(DEST_CATS[c].id, "circle-opacity", destOpacity(c, k(DEST_CATS[c].id))); paint(DEST_CATS[c].id, "circle-stroke-opacity", destOpacity(c, k(DEST_CATS[c].id))); }
@@ -1486,7 +1487,7 @@ function applyEmphasis() {
   paint("routes", "line-opacity", k("routes"));
   paint("routes-glow", "line-opacity", 0.18 * k("routes"));
   paint("schedule", "circle-opacity", 0.75 * k("schedule"));
-  paint("flows", "line-opacity", 0.55 * k("flows"));
+  { const kf = k("flows"); const c = ["coalesce", ["get", "commuters"], 0]; paint("flows", "line-opacity", ["interpolate", ["linear"], ["zoom"], 8, ["case", [">=", c, 150], 0.55 * kf, [">=", c, 80], 0.14 * kf, 0.04 * kf], 10.5, ["case", [">=", c, 80], 0.6 * kf, 0.25 * kf], 12.5, 0.65 * kf]); } // FLOWK
   paint("venues", "circle-opacity", k("venues"));
   paint("venues", "circle-stroke-opacity", k("venues"));
   if (map.getLayer("roads")) map.setFilter("roads", state.mode === "all" ? ["==", ["get", "h"], "p"] : null);
@@ -1802,7 +1803,7 @@ async function offlineSnapshot() {
       population: bakedLayer("ok", "Baked ACS 2019–2023 5-year population on TIGER 2023 tracts.", { year: "2019–2023 5-yr", count: 1330, dropped: 0, unknown_population: 0, record_kind: "census_tract" }),
       jobs: bakedLayer("estimated", "Baked LODES 2024 jobs. Annual typical weekday, estimate.", { record_kind: "estimate", count: 1329 }),
       residents: bakedLayer("estimated", "Baked LODES 2024 resident workers. Annual typical weekday, estimate.", { record_kind: "estimate", count: 1330 }),
-      flows: bakedLayer("estimated", "Baked largest LODES 2024 flows. Annual typical weekday, estimate.", { record_kind: "estimate", count: 2500 }),
+      flows: bakedLayer("estimated", "Largest LODES 2024 tract-to-tract commutes across all 21 metro counties, plus the top flows from each outer county. Annual typical weekday, estimate.", { record_kind: "estimate", count: 2159 }),
       traffic: bakedLayer("ok", "Baked typical annual road volume. Not a live speed.", { record_kind: "typical", count: 4032 }),
       routes: bakedLayer("ok", "Baked MARTA rail shapes.", { count: 4 }),
       ntd: kpis.ntd || bakedLayer("unknown", "NTD ridership file is missing."),
@@ -2354,7 +2355,7 @@ function renderLegend() {
       TRAFFIC_LEGEND, (vintages.aadt || "GDOT AADT 2023") + " on TIGER 2024 roads"),
     stations: () => legendBlock("Count stations", "Light blue dots: GDOT count stations with no matched road line. Annual count, not live.", [["#9DBEDF", "Count station"]], vintages.aadt || "GDOT AADT 2023"),
     routes: () => legendBlock("MARTA rail", "Published line shapes.", [["#CE242B", "Red"], ["#D4A723", "Gold"], ["#0075B2", "Blue"], ["#009D4B", "Green"]], "MARTA GTFS"),
-    flows: () => legendBlock("Commuter flows", "Home-to-work pairs, annual typical weekday, estimate. Width is commuters.", [["#67e8f9", "Flow", 2]], vintages.lodes || "LODES 2024"),
+    flows: () => legendBlock("Commuter flows", "Home-to-work tract pairs across 21 counties, annual typical weekday, estimate. Width is commuters. Each outer county keeps at least its top 35 flows.", [["#67e8f9", "Flow", 2]], vintages.lodes || "LODES 2024"),
     schedule: () => legendBlock("Weekday scheduled stops", "Cyan dots sized by scheduled stop-events in the hour on the slider. Published GTFS, not boardings.", [["#67e8f9", "Larger dot, more stop-events"]], vintages.gtfs || "MARTA weekday GTFS"),
     venues: () => legendBlock("Venues", "Yellow rings sized by published seating. Unknown capacity stays a small ring. Not attendance.", [["#fbbf24", "Published capacity"]], "Cited on each place"),
     radar: () => legendBlock("Weather", "Radar, stream gauges and road weather appear when the live feed is connected. Live feeds: coming soon.", [[null, "Not connected"]], "RainViewer, USGS, GDOT"),
