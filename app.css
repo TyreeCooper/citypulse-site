@@ -518,3 +518,4 @@ body.pm-active #dock{display:none!important}
 .pf-hid{color:#94a3b8;font-size:11px;margin:6px 0 0}
 
 #card a,#intel a,#source-drawer a{color:#93c5fd}
+@media (min-width:641px){#legend{max-height:calc(100vh - 300px);overflow-y:auto}}
