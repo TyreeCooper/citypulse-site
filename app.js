@@ -358,6 +358,10 @@ function drawOpacity(k) {
   ];
 }
 const DISTRICT_FADE = (a) => ["interpolate", ["linear"], ["zoom"], 11.6, a, 12.5, 0];
+/* v26 level-of-detail: major centers fade in 9.2-9.8, minor districts 9.8-10.4, hexes take over above 12.6 (unchanged) */
+const DIST_FADE_MAJ = (a) => ["interpolate", ["linear"], ["zoom"], 9.2, 0, 9.8, a, 11.6, a, 12.5, 0];
+const DIST_FADE_MIN = (a) => ["interpolate", ["linear"], ["zoom"], 9.8, 0, 10.4, a, 11.6, a, 12.5, 0];
+const METRO_FADE = ["interpolate", ["linear"], ["zoom"], 9.4, 1, 10.2, 0];
 const STATIC_BADGES = { aoi_1: "registry", aoi_2: "registry", aoi_3: "registry", aoi_4: "registry", aoi_5: "registry", aoi_b: "mapped", draw: "estimate", districts: "derived", d_s: "measured", d_u: "measured", d_h: "measured", d_v: "published", d_m: "mapped", d_a: "mapped", d_p: "mapped", d_t: "schedule", events: "schedule", res_home: "estimate", rel_hour: "estimate" };
 const STATIC_SOURCES = [
   ["people by hour", "estimate · ATUS 2021–24 curves × Census 2020 block pop, LODES 2024 jobs by industry, NCES, IPEDS, OSM places; H3 res 8"],
@@ -425,8 +429,8 @@ function addPeopleLayers() {
         "circle-color": "rgba(253, 242, 248, 0.05)",
         "circle-stroke-color": "#f5d0fe",
         "circle-stroke-width": 1.3,
-        "circle-opacity": DISTRICT_FADE(1),
-        "circle-stroke-opacity": DISTRICT_FADE(0.85),
+        "circle-opacity": DIST_FADE_MAJ(1),
+        "circle-stroke-opacity": DIST_FADE_MAJ(0.85),
       } });
     map.addLayer({ id: "districts-label", type: "symbol", source: "districts", maxzoom: 12.6, filter: [">=", ["get", "draw"], 60000], layout: { visibility: "none",
         "text-field": ["format", ["get", "name"], { "font-scale": 1 }, "\n", {},
@@ -436,8 +440,8 @@ function addPeopleLayers() {
         "text-variable-anchor": ["center", "bottom", "top", "left", "right"],
         "text-radial-offset": 0.6, "text-allow-overlap": false, "text-padding": 2,
         "symbol-sort-key": ["-", 0, ["coalesce", ["get", "draw"], 0]] },
-      paint: { "text-color": "#fdf2f8", "text-halo-color": "#111820", "text-halo-width": 1.6, "text-opacity": DISTRICT_FADE(1) } });
-    map.addLayer({ id: "districts-label-minor", type: "symbol", source: "districts", minzoom: 9.8, maxzoom: 12.6, filter: ["<", ["get", "draw"], 60000], layout: { visibility: "none",
+      paint: { "text-color": "#fdf2f8", "text-halo-color": "#111820", "text-halo-width": 1.6, "text-opacity": DIST_FADE_MAJ(1) } });
+    map.addLayer({ id: "districts-label-minor", type: "symbol", source: "districts", minzoom: 9.7, maxzoom: 12.6, filter: ["<", ["get", "draw"], 60000], layout: { visibility: "none",
         "text-field": ["format", ["get", "name"], { "font-scale": 1 }, "\n", {},
           ["concat", ["case", ["has", "lab"], ["get", "lab"], ""], ""], { "font-scale": 0.76 }],
         "text-size": ["interpolate", ["linear"], ["zoom"], 8, 11.5, 11, 14.5],
@@ -445,9 +449,19 @@ function addPeopleLayers() {
         "text-variable-anchor": ["center", "bottom", "top", "left", "right"],
         "text-radial-offset": 0.6, "text-allow-overlap": false, "text-padding": 3,
         "symbol-sort-key": ["-", 0, ["coalesce", ["get", "draw"], 0]] },
-      paint: { "text-color": "#fdf2f8", "text-halo-color": "#111820", "text-halo-width": 1.6, "text-opacity": DISTRICT_FADE(1) } });
+      paint: { "text-color": "#fdf2f8", "text-halo-color": "#111820", "text-halo-width": 1.6, "text-opacity": DIST_FADE_MIN(1) } });
     map.on("mouseenter", "districts", onPointer);
     map.on("mouseleave", "districts", onPointer);
+  }
+  if (!map.getSource("metro")) {
+    map.addSource("metro", { type: "geojson", data: state.metroFC || empty(), attribution: "CityPulse derived roll-up" });
+    map.addLayer({ id: "metro-label", type: "symbol", source: "metro", maxzoom: 10.3, layout: { visibility: "none",
+        "text-field": ["format", ["get", "name"], { "font-scale": 1, "text-font": ["literal", ["Noto Sans Bold"]] }, "\n", {},
+          ["coalesce", ["get", "lab"], ""], { "font-scale": 0.45, "text-font": ["literal", ["Noto Sans Regular"]] }],
+        "text-size": ["interpolate", ["linear"], ["zoom"], 5, 24, 9.2, 40],
+        "text-font": ["Noto Sans Bold"], "text-letter-spacing": 0.05, "text-line-height": 1.15,
+        "text-anchor": "bottom", "text-offset": [0, 0.2], "text-justify": "center", "text-allow-overlap": true, "text-ignore-placement": true },
+      paint: { "text-color": "#ffffff", "text-halo-color": "rgba(13,17,23,0.92)", "text-halo-width": 2.4, "text-opacity": METRO_FADE } });
   }
   if (!state.peopleClick) {
     state.peopleClick = true;
@@ -466,18 +480,19 @@ function addPeopleLayers() {
       if (pts.length) { openDest(pts[0].properties, pts[0].geometry.coordinates); return; }
       const bd = map.getLayer("aoi-bounds") && z >= 12 ? map.queryRenderedFeatures(event.point, { layers: ["aoi-bounds"] }) : [];
       if (bd.length && state.aoiIndex && state.aoiIndex[bd[0].properties.id]) { openAoi(state.aoiIndex[bd[0].properties.id]); return; }
-      const dl = map.queryRenderedFeatures(box, { layers: ["districts-label", "districts-label-minor"].filter((id) => map.getLayer(id)) });
+      if (z < 9.8 && map.getLayer("metro-label") && map.queryRenderedFeatures(box, { layers: ["metro-label"] }).length) { openMetro(); return; }
+      const dl = z < 9.4 ? [] : map.queryRenderedFeatures(box, { layers: ["districts-label", "districts-label-minor"].filter((id) => map.getLayer(id)) });
       if (dl.length) { openIntel(dl[0].properties); return; }
       const hx = map.getLayer("draw") ? map.queryRenderedFeatures(event.point, { layers: ["draw"] }) : [];
       const rh = confRingHit(event.point, tp + 4); if (rh) { openIntel(rh.properties); return; }
       if (hx.length) { openConf(hx[0].properties, event.lngLat); return; }
       const ds = map.getLayer("districts") ? map.queryRenderedFeatures(event.point, { layers: ["districts"] }) : [];
-      if (ds.length) openIntel(ds[0].properties);
+      if (ds.length && z >= 9.4) openIntel(ds[0].properties);
     });
   }
 }
 function orderPeopleLayers() {
-  for (const id of ["d_p", "d_m", "d_a", "d_s", "d_h", "d_u", "d_v", "d_t", "dest-label", "districts", "districts-label-minor", "districts-label"]) if (map.getLayer(id)) map.moveLayer(id);
+  for (const id of ["d_p", "d_m", "d_a", "d_s", "d_h", "d_u", "d_v", "d_t", "dest-label", "districts", "districts-label-minor", "districts-label", "metro-label"]) if (map.getLayer(id)) map.moveLayer(id);
 }
 function richCard(title, nodes) {
   const card = document.getElementById("card");
@@ -833,15 +848,41 @@ function confDistTotal(name, lon, lat, rkm, h) {
   return t;
 }
 function etHourNow() { return Number(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" }).format(new Date())) % 24; }
+function distNowTotal(p, lon, lat, h) {
+  // the number a district card shows at hour h: file sums (+events), or per-hex rescoring when "include residents" is on
+  const rkm = Number(p.r) || 1.5;
+  if (!state.includeRes || !state.conf || !state.timeCurves || !state.conf.byI) return confDistTotal(p.name, lon, lat, rkm, h);
+  const ctx = ccCtx(state.timeCurves, h, state.dayType || "weekday"); const ev = (state.evH || [])[h] || {}; let t = 0;
+  for (const i of confDistHex(p.name, lon, lat, rkm)) { const f = state.conf.byI[i]; if (!f) continue; t += ccHex(state.conf, i, f.properties, ctx, { res: true, ev: ev[i] }).tot; }
+  return t;
+}
 function confDistrictNow(h) {
   if (!state.hours || !state.districts || !map.getSource("districts")) return;
   const isNow = h === etHourNow() && (state.dayType || "weekday") === todayType();
   const when = isNow ? "now" : "at " + formatHour(h).replace("Weekday ", "");
-  for (const f of state.districts) { const p = f.properties; const [lon, lat] = f.geometry.coordinates; const t = confDistTotal(p.name, lon, lat, Number(p.r) || 1.5, h);
-    if (t == null) { delete p.lab; continue; } const k = (v) => (v >= 9500 ? Math.round(v / 1000) + "k" : v >= 1000 ? (Math.round(v / 100) / 10) + "k" : Math.round(v / 10) * 10);
-    p.now = Math.round(t); p.lab = "≈" + k(t) + " people " + when;
+  let sum = 0, known = 0; const rows = [];
+  for (const f of state.districts) { const p = f.properties; const [lon, lat] = f.geometry.coordinates; const t = distNowTotal(p, lon, lat, h);
+    if (t == null) { delete p.lab; delete p.now; continue; } const k = (v) => (v >= 9500 ? Math.round(v / 1000) + "k" : v >= 1000 ? (Math.round(v / 100) / 10) + "k" : Math.round(v / 10) * 10);
+    p.now = Math.round(t); p.lab = "≈" + k(t) + " people " + when; sum += t; known++; rows.push([p.name, t]);
     if (Number(p.pax) > 0 && state.conf && state.conf.air) { let a = 0; for (const i of confDistHex(p.name, lon, lat, Number(p.r) || 1.5)) a += (state.conf.air[String(i)] || 0) * AIR_CURVE[h]; if (a > 0) p.lab += " (≈" + k(a) + " travelers in terminals)"; } }
   map.getSource("districts").setData({ type: "FeatureCollection", features: state.districts });
+  // ATLANTA metro roll-up = plain sum of the district numbers above (no confluence boost); missing districts stay unknown, never zero
+  const total = state.districts.length; rows.sort((a, b) => b[1] - a[1]);
+  state.metro = { sum: known ? sum : null, known, total, h, when, top: rows.slice(0, 5) };
+  const M = (v) => (v >= 1e6 ? (Math.round(v / 1e4) / 100) + "M" : v >= 1e4 ? Math.round(v / 1000) + "k" : Math.round(v / 100) * 100);
+  const lab = known ? "≈" + M(sum) + " people " + when + (known < total ? " (" + known + " of " + total + " districts)" : "") : "people now: unknown";
+  const c = (PRESETS.metro && PRESETS.metro.center) || [-84.39, 33.78];
+  state.metroFC = { type: "FeatureCollection", features: [{ type: "Feature", properties: { name: "ATLANTA", lab, sum: known ? Math.round(sum) : null }, geometry: { type: "Point", coordinates: [-84.39, 33.78] } }] };
+  if (map.getSource("metro")) map.getSource("metro").setData(state.metroFC);
+}
+function openMetro() {
+  const m = state.metro; const nodes = [];
+  if (!m || m.sum == null) { richCard("ATLANTA metro", [irow("People now", "Unknown", "u", "No district data for this hour yet.")]); return; }
+  nodes.push(el("p", "kind", "Metro roll-up of " + m.known + " districts"));
+  nodes.push(irow("Combined, " + m.when, "≈" + fmtN(Math.round(m.sum / 100) * 100) + " people", "e", "Plain sum of the per-district people estimates at this hour (the same numbers as the district cards), with no confluence boost. It covers only the area inside the named districts (not every hex in the metro), and districts overlap slightly at their edges (about 2% of their hexes sit in two districts), so read it as the sum of the districts, not a count of unique people. Residents at home are " + (state.includeRes ? "included (optional toggle on)." : "not counted.") + (m.known < m.total ? " " + (m.total - m.known) + " districts have no data and are left out, not counted as zero." : "") + " Estimate, not a live count."));
+  nodes.push(el("p", "kind", "Busiest districts " + m.when));
+  for (const [n, t] of m.top) { const row = irow(n, "≈" + fmtN(Math.round(t / 10) * 10), "e", ""); row.style.cursor = "pointer"; row.addEventListener("click", () => openIntelByName(n)); nodes.push(row); }
+  richCard("ATLANTA · ≈" + fmtN(Math.round(m.sum / 100) * 100) + " people " + m.when, nodes);
 }
 function confApply(h, dt) {
   if (!state.confReady || !state.timeCurves) return false;
@@ -1169,7 +1210,7 @@ function addAoiLayers() {
 }
 function orderAoiLayers() {
   for (const id of ["aoi_4", "aoi_5", "aoi_3", "aoi_2", "aoi_1", "aoi-label", "aoi-label-minor"]) if (map.getLayer(id)) map.moveLayer(id);
-  for (const id of ["districts", "districts-label-minor", "districts-label"]) if (map.getLayer(id)) map.moveLayer(id);
+  for (const id of ["districts", "districts-label-minor", "districts-label", "metro-label"]) if (map.getLayer(id)) map.moveLayer(id);
 }
 function openAoi(p) {
   const L = AOI_LAYERS[p.L] || { label: "Unassigned" };
@@ -1812,7 +1853,7 @@ function setLayer(id, on) {
     activity: ["activity", "centers", "centers-label"],
     draw: ["draw", "draw-heat"],
     events: ["events", "ev-glow", "ev-dot", "ev-label"],
-    districts: ["districts", "districts-label", "districts-label-minor"],
+    districts: ["districts", "districts-label", "districts-label-minor", "metro-label"],
     aoi_b: ["aoi-bounds", "aoi-bounds-line"],
   };
   for (const layerId of extra[id] || [id]) {
@@ -1870,9 +1911,9 @@ function applyEmphasis() {
   else paint("draw", "fill-opacity", drawOpacity(k("draw")));
   for (const id of AOI_IDS) { paint(id, "circle-opacity", aoiOpacity(k(id))); paint(id, "circle-stroke-opacity", aoiOpacity(k(id), 0.9)); }
   for (const c of Object.keys(DEST_CATS)) { paint(DEST_CATS[c].id, "circle-opacity", destOpacity(c, k(DEST_CATS[c].id))); paint(DEST_CATS[c].id, "circle-stroke-opacity", destOpacity(c, k(DEST_CATS[c].id))); }
-  paint("districts", "circle-stroke-opacity", DISTRICT_FADE(0.85 * k("districts")));
-  paint("districts-label", "text-opacity", DISTRICT_FADE(k("districts")));
-  paint("districts-label-minor", "text-opacity", DISTRICT_FADE(k("districts")));
+  paint("districts", "circle-stroke-opacity", DIST_FADE_MAJ(0.85 * k("districts")));
+  paint("districts-label", "text-opacity", DIST_FADE_MAJ(k("districts")));
+  paint("districts-label-minor", "text-opacity", DIST_FADE_MIN(k("districts")));
   paint("activity", "fill-opacity", activityOpacity("public_per_acre", k("activity")));
   paint("activity-3d", "fill-extrusion-opacity", 0.92 * k("activity"));
   const cf = (a) => ["interpolate", ["linear"], ["zoom"], 10.6, a, 11.8, 0];
