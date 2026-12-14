@@ -17,7 +17,7 @@
     </div>
     <p id="status-chip">Live feeds: checking · Data: loading vintages</p>
     <form id="search" role="search">
-      <input id="q" type="search" placeholder="Search locations, venues, events, or address" autocomplete="off" aria-label="Search Atlanta" />
+      <input id="q" type="search" placeholder="Search places, districts, or address" autocomplete="off" aria-label="Search Atlanta" />
       <ul id="results" hidden></ul>
     </form>
     <button type="button" id="m-search-btn" aria-label="Search" title="Search">&#9906;</button>
@@ -26,12 +26,13 @@
 
   <nav id="modes" aria-label="Focus">
     <button type="button" data-mode="all" class="on">Overview</button>
-    <button type="button" data-mode="traffic">Traffic</button>
+    <button type="button" data-mode="places">Destinations</button>
+    <button type="button" data-mode="work">Work</button>
     <button type="button" data-mode="transit">Transit</button>
     <button type="button" data-mode="events">Events</button>
-    <button type="button" data-mode="weather">Weather</button>
-    <button type="button" data-mode="airport">Airport</button>
     <button type="button" data-mode="movement">Movement</button>
+    <button type="button" data-mode="airport">Airport</button>
+    <button type="button" data-mode="weather">Weather</button>
   </nav>
 
   <p id="imagery-note" class="imagery" hidden>USGS National Map orthoimagery. The service says its tile cache was refreshed June 2024. Scene dates vary across the mosaic. Not a live picture.</p>

@@ -1,12 +1,22 @@
 const PRESETS = {
-  metro: { center: [-84.36, 33.78], zoom: 9.05, pitch: 0, bearing: 0 },
+  metro: { center: [-84.42, 33.80], zoom: 8.55, pitch: 0, bearing: 0 },
   downtown: { center: [-84.392, 33.756], zoom: 13.2, pitch: 0, bearing: 0 },
   midtown: { center: [-84.384, 33.782], zoom: 13.2, pitch: 0, bearing: 0 },
   airport: { center: [-84.428, 33.641], zoom: 12.4, pitch: 0, bearing: 0 },
 };
 
 const TOGGLES = [
-  ["activity", "Public activity, jobs per acre", true],
+  ["draw", "Daytime draw: work + school (estimate)", true],
+  ["districts", "Districts with area intel", true],
+  ["d_s", "K-12 schools, by enrollment", true],
+  ["d_u", "Colleges, by enrollment", true],
+  ["d_h", "Hospitals, by beds", true],
+  ["d_v", "Stadiums and arenas", true],
+  ["d_m", "Malls", true],
+  ["d_a", "Attractions, museums, venues", true],
+  ["d_p", "Major parks", true],
+  ["d_t", "MARTA rail stations", true],
+  ["activity", "Work: public-facing jobs per acre", false],
   ["office", "Office jobs per acre", false],
   ["industrial", "Industrial jobs per acre", false],
   ["transport", "Transport jobs per acre", false],
@@ -14,7 +24,7 @@ const TOGGLES = [
   ["parks", "Parks", false],
   ["venues", "Venues", false],
   ["population", "Where people live", false],
-  ["roads", "Road volume, interpolated", true],
+  ["roads", "Traffic volume (optional)", false],
   ["stations", "Count stations without a road line", false],
   ["flows", "Commuter flows (estimate)", false],
   ["schedule", "Weekday scheduled stops", false],
@@ -38,21 +48,25 @@ const TOGGLES = [
 
 const DISABLED = [
   ["Observed foot traffic", "Unknown. The crowd layer is a schedule estimate, not a count."],
-  ["Stop boardings", "Unknown. No stop-level ridership feed."],
+  ["Station boardings", "Unknown. No free station-level ridership feed yet. Integration point ready."],
+  ["Event listings (SeatGeek)", "Unknown. Not connected yet. Integration point ready."],
   ["Airport passengers", "Unknown. Aircraft in the air are not arrivals."],
   ["Live speeds", "Unknown. No free live speed feed. Gray means unknown, not free-flowing."],
   ["Popular times", "Unknown. Not using restricted sources."],
 ];
 
 /* One story per tab. "full" layers carry the tab at full strength; "context" layers stay visible at 20%. */
+const DEST_IDS = ["d_s", "d_u", "d_h", "d_v", "d_m", "d_a", "d_p", "d_t"];
 const MODE_SPEC = {
-  all: { full: ["activity", "routes", "roads", "vehicles"], context: [], primary: "activity" },
-  traffic: { full: ["roads", "stations", "incidents"], context: ["activity"], primary: "roads" },
-  transit: { full: ["vehicles", "routes", "schedule", "stops"], context: ["activity", "roads"], primary: "schedule" },
-  events: { full: ["venues", "events"], context: ["activity", "routes"], primary: "venues" },
-  weather: { full: ["radar", "gauges", "road_weather"], context: ["activity", "roads"], primary: "radar" },
-  airport: { full: ["transport", "routes"], context: ["activity"], primary: "transport" },
-  movement: { full: ["flows", "schedule", "vehicles", "routes"], context: ["activity", "roads"], primary: "flows" },
+  all: { full: ["draw", "districts"].concat(DEST_IDS, ["routes", "vehicles"]), context: [], primary: "draw" },
+  places: { full: DEST_IDS.concat(["districts"]), context: ["draw", "routes"], primary: "dest" },
+  work: { full: ["activity"], context: ["routes"], primary: "activity" },
+  traffic: { full: ["roads", "stations", "incidents"], context: ["draw"], primary: "roads" },
+  transit: { full: ["vehicles", "routes", "schedule", "stops", "d_t"], context: ["draw"], primary: "schedule" },
+  events: { full: ["d_v", "d_a", "events"], context: ["draw", "routes"], primary: "dest" },
+  weather: { full: ["radar", "gauges", "road_weather"], context: ["draw"], primary: "radar" },
+  airport: { full: ["transport", "routes"], context: ["draw"], primary: "transport" },
+  movement: { full: ["flows", "schedule", "vehicles", "routes"], context: ["draw"], primary: "flows" },
 };
 const MODES = Object.fromEntries(Object.entries(MODE_SPEC).map(([k, v]) => [k, v.full.concat(v.context)]));
 const TIME_MODES = new Set(["transit", "movement"]);
@@ -220,6 +234,7 @@ function orderCityLayers() {
   const top = map.getLayer("schedule") ? "schedule" : undefined;
   for (const id of state.baseSymbols || []) if (map.getLayer(id)) map.moveLayer(id, top);
   if (map.getLayer("centers-label")) map.moveLayer("centers-label");
+  orderPeopleLayers();
 }
 
 function tuneBasemap() {
@@ -284,6 +299,265 @@ function addFill(id, source, color, extra) {
     source,
     paint: { "fill-color": color, "fill-opacity": 0.85, "fill-antialias": false },
   }, extra || {}));
+}
+
+
+/* ---------- Where people go: daytime draw, destinations, district intel ---------- */
+const DEST_CATS = {
+  s: { id: "d_s", color: "#60a5fa", text: "#bfdbfe", label: "K-12 school", size: "size = enrollment" },
+  u: { id: "d_u", color: "#a78bfa", text: "#ddd6fe", label: "College or university", size: "size = enrollment" },
+  h: { id: "d_h", color: "#f87171", text: "#fecaca", label: "Hospital", size: "size = beds" },
+  v: { id: "d_v", color: "#fbbf24", text: "#fde68a", label: "Stadium or arena", size: "size = published seats" },
+  m: { id: "d_m", color: "#f472b6", text: "#fbcfe8", label: "Mall", size: "size = mapped footprint" },
+  a: { id: "d_a", color: "#fb923c", text: "#fed7aa", label: "Attraction, museum, venue", size: "fixed size" },
+  p: { id: "d_p", color: "#4ade80", text: "#bbf7d0", label: "Major park", size: "size = area" },
+  t: { id: "d_t", color: "#67e8f9", text: "#cffafe", label: "MARTA rail station", size: "size = scheduled trains" },
+};
+const DEST_SIZE = { s: [100, 3500, 1.2, 3.6, 3, 10], u: [300, 48000, 2.2, 10, 5, 24], h: [40, 950, 2, 6, 5, 14], v: [4000, 71000, 3.5, 11, 8, 26], m: [3, 80, 2, 5, 5, 12], p: [20, 1500, 1.5, 6, 4, 12], t: [100, 730, 2.2, 5, 5, 11] };
+const DEST_KNOWN = ["==", ["typeof", ["get", "d"]], "number"];
+function destRadius(c) {
+  if (c === "a") return ["interpolate", ["linear"], ["zoom"], 9, 2, 14, 5];
+  const s = DEST_SIZE[c];
+  const v = ["sqrt", ["coalesce", ["get", "d"], 0]];
+  const lo = Math.sqrt(s[0]), hi = Math.sqrt(s[1]);
+  return ["interpolate", ["linear"], ["zoom"],
+    9, ["case", DEST_KNOWN, ["interpolate", ["linear"], v, lo, s[2], hi, s[3]], 2],
+    14, ["case", DEST_KNOWN, ["interpolate", ["linear"], v, lo, s[4], hi, s[5]], 4.5]];
+}
+function destOpacity(c, k) {
+  const f = (x) => Math.round(x * (k == null ? 1 : k) * 100) / 100;
+  const d = ["coalesce", ["get", "d"], 0];
+  if (c === "s") return ["interpolate", ["linear"], ["zoom"], 9, ["case", [">=", d, 2500], f(0.9), 0], 10.5, ["case", [">=", d, 1200], f(0.9), 0], 11.5, f(0.9)];
+  if (c === "a") return ["interpolate", ["linear"], ["zoom"], 10.5, 0, 11.5, f(0.9)];
+  if (c === "p") return ["interpolate", ["linear"], ["zoom"], 9, ["case", [">=", d, 150], f(0.85), 0], 11, f(0.85)];
+  if (c === "m") return ["interpolate", ["linear"], ["zoom"], 9.5, 0, 10.5, f(0.9)];
+  return f(0.92);
+}
+const DRAW_RAMP = ["#2a1340", "#4b1d63", "#7b2a7a", "#b23a7a", "#e0607a", "#ffb38a"];
+const DRAW_COLOR = ["step", ["coalesce", ["get", "pa"], 0], DRAW_RAMP[0], 2, DRAW_RAMP[1], 5, DRAW_RAMP[2], 15, DRAW_RAMP[3], 40, DRAW_RAMP[4], 100, DRAW_RAMP[5]];
+function drawOpacity(k) {
+  const v = ["coalesce", ["get", "pa"], 0];
+  const f = (x) => Math.round(x * (k == null ? 1 : k) * 100) / 100;
+  return ["interpolate", ["linear"], ["zoom"],
+    9, ["case", [">=", v, 15], f(0.62), [">=", v, 5], f(0.36), 0],
+    11, ["case", [">=", v, 5], f(0.6), [">=", v, 2], f(0.3), 0],
+    12.5, ["case", [">=", v, 2], f(0.5), f(0.22)],
+    14, ["case", [">=", v, 2], f(0.36), f(0.18)],
+    16, f(0.16),
+  ];
+}
+const DISTRICT_FADE = (a) => ["interpolate", ["linear"], ["zoom"], 11.6, a, 12.5, 0];
+const STATIC_BADGES = { draw: "estimate", districts: "derived", d_s: "measured", d_u: "measured", d_h: "measured", d_v: "published", d_m: "mapped", d_a: "mapped", d_p: "mapped", d_t: "schedule" };
+const STATIC_SOURCES = [
+  ["daytime draw", "estimate · LODES 2024 + NCES 2023–24 + IPEDS fall 2023, H3 res 8"],
+  ["k-12 schools", "NCES Common Core of Data 2023–24 (Urban Institute Education Data Portal), public schools"],
+  ["colleges", "IPEDS fall enrollment 2023, headcount incl. part-time and online"],
+  ["hospitals", "CMS Provider of Services file, Q1 2025 (beds)"],
+  ["malls, attractions, parks", "OpenStreetMap, Geofabrik Georgia extract 13 Dec 2026"],
+  ["rail stations", "MARTA weekday GTFS schedule"],
+  ["station boardings", "unknown · integration ready (data/ridership.json)"],
+  ["event listings", "unknown · SeatGeek integration ready (data/events_feed.json)"],
+];
+function fmtN(n) { return Number(n).toLocaleString("en-US"); }
+function asArr(v) { if (Array.isArray(v)) return v; if (typeof v === "string" && v.charAt(0) === "[") { try { return JSON.parse(v); } catch (err) { return []; } } return []; }
+function kmBetween(lon1, lat1, lon2, lat2) { const k = Math.cos(33.8 * Math.PI / 180); return Math.hypot((lon1 - lon2) * 111.32 * k, (lat1 - lat2) * 111.32); }
+function districtAt(lng, lat) {
+  let best = null;
+  for (const f of state.districts || []) {
+    const c = f.geometry.coordinates; const d = kmBetween(lng, lat, c[0], c[1]);
+    if (d <= f.properties.r && (!best || d < best.d)) best = { d, f };
+  }
+  return best ? best.f : null;
+}
+function updateDestLabels() {
+  if (!map.getLayer("dest-label")) return;
+  const on = Object.keys(DEST_CATS).filter((c) => layerOn(DEST_CATS[c].id));
+  map.setFilter("dest-label", ["in", ["get", "c"], ["literal", on]]);
+  map.setLayoutProperty("dest-label", "visibility", on.length ? "visible" : "none");
+}
+function addPeopleLayers() {
+  if (!map.getSource("draw")) {
+    map.addSource("draw", { type: "geojson", data: empty(), attribution: "Census LODES 2024, NCES CCD 2023-24, IPEDS 2023, OpenStreetMap" });
+    const before = map.getLayer("industrial") ? "industrial" : undefined;
+    map.addLayer({ id: "draw", type: "fill", source: "draw", layout: { visibility: "none" }, paint: { "fill-color": DRAW_COLOR, "fill-opacity": drawOpacity(1), "fill-antialias": false } }, before);
+  }
+  if (!map.getSource("dest")) {
+    map.addSource("dest", { type: "geojson", data: empty(), attribution: "NCES, IPEDS, CMS, OpenStreetMap, MARTA GTFS" });
+    for (const c of ["p", "m", "a", "s", "h", "u", "v", "t"]) {
+      const cat = DEST_CATS[c];
+      map.addLayer({ id: cat.id, type: "circle", source: "dest", filter: ["==", ["get", "c"], c], layout: { visibility: "none" },
+        paint: {
+          "circle-radius": destRadius(c),
+          "circle-color": ["case", DEST_KNOWN, cat.color, c === "a" ? cat.color : "#5b6270"],
+          "circle-opacity": destOpacity(c, 1),
+          "circle-stroke-color": ["case", DEST_KNOWN, "#0b0f14", c === "a" ? "#0b0f14" : cat.color],
+          "circle-stroke-width": ["case", DEST_KNOWN, 0.7, c === "a" ? 0.7 : 1.4],
+          "circle-stroke-opacity": destOpacity(c, 1),
+        } });
+      map.on("mouseenter", cat.id, onPointer);
+      map.on("mouseleave", cat.id, onPointer);
+    }
+    const textColor = ["match", ["get", "c"]];
+    for (const c of Object.keys(DEST_CATS)) textColor.push(c, DEST_CATS[c].text);
+    textColor.push("#e5e7eb");
+    map.addLayer({ id: "dest-label", type: "symbol", source: "dest", minzoom: 12.5,
+      layout: { "text-field": ["get", "n"], "text-size": 11, "text-font": ["Noto Sans Regular"], "text-offset": [0, 0.9], "text-anchor": "top",
+        "text-optional": true, "text-padding": 3, "text-max-width": 9, "symbol-sort-key": ["-", 0, ["coalesce", ["get", "d"], 0]] },
+      paint: { "text-color": textColor, "text-halo-color": "#0d1117", "text-halo-width": 1.3 } });
+  }
+  if (!map.getSource("districts")) {
+    map.addSource("districts", { type: "geojson", data: empty(), attribution: "CityPulse derived profile" });
+    map.addLayer({ id: "districts", type: "circle", source: "districts", maxzoom: 12.6, layout: { visibility: "none" },
+      paint: {
+        "circle-radius": ["interpolate", ["linear"], ["zoom"],
+          8, ["interpolate", ["linear"], ["sqrt", ["coalesce", ["get", "draw"], 0]], 60, 6, 450, 22],
+          11, ["interpolate", ["linear"], ["sqrt", ["coalesce", ["get", "draw"], 0]], 60, 14, 450, 46]],
+        "circle-color": "rgba(253, 242, 248, 0.05)",
+        "circle-stroke-color": "#f5d0fe",
+        "circle-stroke-width": 1.3,
+        "circle-opacity": DISTRICT_FADE(1),
+        "circle-stroke-opacity": DISTRICT_FADE(0.85),
+      } });
+    map.addLayer({ id: "districts-label", type: "symbol", source: "districts", maxzoom: 12.6, filter: [">=", ["get", "draw"], 20000], layout: { visibility: "none",
+        "text-field": ["format", ["get", "name"], { "font-scale": 1 }, "\n", {},
+          ["concat", "≈", ["to-string", ["round", ["/", ["coalesce", ["get", "draw"], 0], 1000]]], "k daytime draw (est.)"], { "font-scale": 0.76 }],
+        "text-size": ["interpolate", ["linear"], ["zoom"], 8, 11.5, 11, 14.5],
+        "text-font": ["Noto Sans Regular"],
+        "text-variable-anchor": ["center", "bottom", "top", "left", "right"],
+        "text-radial-offset": 0.6, "text-allow-overlap": false, "text-padding": 3,
+        "symbol-sort-key": ["-", 0, ["coalesce", ["get", "draw"], 0]] },
+      paint: { "text-color": "#fdf2f8", "text-halo-color": "#111820", "text-halo-width": 1.6, "text-opacity": DISTRICT_FADE(1) } });
+    map.addLayer({ id: "districts-label-minor", type: "symbol", source: "districts", minzoom: 9.6, maxzoom: 12.6, filter: ["<", ["get", "draw"], 20000], layout: { visibility: "none",
+        "text-field": ["format", ["get", "name"], { "font-scale": 1 }, "\n", {},
+          ["concat", "≈", ["to-string", ["round", ["/", ["coalesce", ["get", "draw"], 0], 1000]]], "k daytime draw (est.)"], { "font-scale": 0.76 }],
+        "text-size": ["interpolate", ["linear"], ["zoom"], 8, 11.5, 11, 14.5],
+        "text-font": ["Noto Sans Regular"],
+        "text-variable-anchor": ["center", "bottom", "top", "left", "right"],
+        "text-radial-offset": 0.6, "text-allow-overlap": false, "text-padding": 3,
+        "symbol-sort-key": ["-", 0, ["coalesce", ["get", "draw"], 0]] },
+      paint: { "text-color": "#fdf2f8", "text-halo-color": "#111820", "text-halo-width": 1.6, "text-opacity": DISTRICT_FADE(1) } });
+    map.on("mouseenter", "districts", onPointer);
+    map.on("mouseleave", "districts", onPointer);
+  }
+  if (!state.peopleClick) {
+    state.peopleClick = true;
+    map.on("click", (event) => {
+      const box = [[event.point.x - 7, event.point.y - 7], [event.point.x + 7, event.point.y + 7]];
+      const destIds = DEST_IDS.filter((id) => map.getLayer(id));
+      const pts = destIds.length ? map.queryRenderedFeatures(box, { layers: destIds }) : [];
+      if (pts.length) { openDest(pts[0].properties, pts[0].geometry.coordinates); return; }
+      const ds = map.getLayer("districts") ? map.queryRenderedFeatures(box, { layers: ["districts", "districts-label", "districts-label-minor"].filter((id) => map.getLayer(id)) }) : [];
+      if (ds.length) { openIntel(ds[0].properties); return; }
+      const hx = map.getLayer("draw") ? map.queryRenderedFeatures(event.point, { layers: ["draw"] }) : [];
+      if (hx.length) openDraw(hx[0].properties, event.lngLat);
+    });
+  }
+}
+function orderPeopleLayers() {
+  for (const id of ["d_p", "d_m", "d_a", "d_s", "d_h", "d_u", "d_v", "d_t", "dest-label", "districts", "districts-label", "districts-label-minor"]) if (map.getLayer(id)) map.moveLayer(id);
+}
+function richCard(title, nodes) {
+  const card = document.getElementById("card");
+  card.replaceChildren();
+  const handle = document.createElement("span"); handle.className = "handle";
+  const h = document.createElement("h3"); h.textContent = title;
+  const close = document.createElement("button"); close.type = "button"; close.textContent = "Close";
+  close.addEventListener("click", () => { card.hidden = true; });
+  card.append(handle, h, ...nodes, close);
+  card.hidden = false;
+  card.scrollTop = 0;
+}
+function el(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
+function tagEl(kind) { const names = { m: "measured", e: "estimate", u: "unknown", d: "derived", s: "schedule", p: "published", o: "mapped" }; return el("span", "tag " + kind, names[kind]); }
+function irow(label, value, kind, source) {
+  const row = el("div", "irow");
+  const top = el("div", "itop");
+  top.append(el("b", "", label), el("span", "ival", value), tagEl(kind));
+  row.append(top);
+  if (source) row.append(el("small", "", source));
+  return row;
+}
+function districtLink(f) {
+  if (!f) return [];
+  const b = el("button", "intel-link", "Area intel: " + f.properties.name + " →");
+  b.type = "button";
+  b.addEventListener("click", () => openIntel(f.properties));
+  return [b];
+}
+function ridershipFor(name) {
+  const r = state.ridership;
+  if (r && r.status === "ok" && r.stations && r.stations[name] != null) return irow("Station boardings", fmtN(r.stations[name]) + " per weekday", "m", (r.source || "MARTA") + ", " + (r.vintage || ""));
+  return irow("Station boardings", "Unknown", "u", "No free station-level ridership feed yet. Integration point ready; MARTA data pending.");
+}
+function eventsNear(lon, lat, r) {
+  const e = state.eventsFeed;
+  if (!e || e.status !== "ok" || !Array.isArray(e.events)) return irow("Upcoming events", "Unknown", "u", "Event listings are not connected yet (SeatGeek pending). Venue seats above are capacity, not tickets sold.");
+  const near = e.events.filter((x) => x.lon != null && kmBetween(lon, lat, x.lon, x.lat) <= r);
+  return irow("Upcoming events", near.length ? near.length + " listed: " + near.slice(0, 3).map((x) => x.name).join("; ") : "None listed", "m", (e.source || "SeatGeek") + ", fetched " + (e.fetched_at || ""));
+}
+function openDest(p, coords) {
+  const c = p.c; const cat = DEST_CATS[c] || { label: "Place" };
+  const has = p.d != null && p.d !== "" && p.d !== "null";
+  const nodes = [el("p", "kind", cat.label)];
+  const osm = "OpenStreetMap, Geofabrik Georgia extract 13 Dec 2026.";
+  if (c === "s") nodes.push(irow("Students enrolled", has ? fmtN(p.d) : "Unknown", has ? "m" : "u", "NCES Common Core of Data 2023–24 via the Urban Institute Education Data Portal. Enrollment, not daily attendance. Public schools only; private schools are not in this layer."));
+  if (c === "u") nodes.push(irow("Students, fall headcount", has ? fmtN(p.d) : "Unknown", has ? "m" : "u", "IPEDS fall enrollment 2023. Counts part-time and online students and is reported at the main address, so multi-campus totals are not split. Not daily presence."));
+  if (c === "h") nodes.push(irow("Beds", has ? fmtN(p.d) : "Unknown", has ? "m" : "u", "CMS Provider of Services file, Q1 2025. Beds are capacity, not patients or visitors. Located with the Census geocoder or matched to OpenStreetMap."));
+  if (c === "v") nodes.push(irow("Seats", has ? fmtN(p.d) : "Unknown", has ? "p" : "u", p.m || (p.k === "osm" ? "OpenStreetMap capacity tag. " + osm : "No published capacity found.") + " Capacity, not attendance."));
+  if (c === "m") nodes.push(irow("Mapped footprint", has ? fmtN(p.d) + " ha" : "Unknown", "o", osm), irow("Visitors", "Unknown", "u", "No free visitor count. Not using Google popular times."));
+  if (c === "a") nodes.push(irow("Type", String(p.s || "venue").replaceAll("_", " "), "o", osm), irow("Visitors", "Unknown", "u", "No free visitor count."));
+  if (c === "p") nodes.push(irow("Area", has ? fmtN(p.d) + " ha" : "Unknown", "o", osm), irow("Visitors", "Unknown", "u", "No free park visit count yet."));
+  if (c === "t") {
+    const hr = asArr(p.hr); let pk = 0; hr.forEach((v, i) => { if (v > hr[pk]) pk = i; });
+    nodes.push(irow("Scheduled trains, weekday", has ? fmtN(p.d) + " departures" : "Unknown", "s", "MARTA weekday GTFS, both directions. Trains scheduled, not riders."));
+    if (hr.length) nodes.push(irow("Busiest scheduled hour", formatHour(pk).replace("Weekday ", "") + " (" + hr[pk] + " trains)", "s", "From the same schedule."));
+    nodes.push(ridershipFor(p.n));
+  }
+  const ll = coords || [0, 0];
+  richCard(p.n || cat.label, nodes.concat(districtLink(districtAt(ll[0], ll[1]))));
+}
+function openDraw(p, lngLat) {
+  const t = (Number(p.j) || 0) + (Number(p.s) || 0) + (Number(p.u) || 0);
+  const nodes = [
+    el("p", "kind", "Daytime draw cell, about 182 acres"),
+    irow("Expected on a typical weekday", "≈" + fmtN(t) + " people", "e", "Jobs + K-12 enrollment + college enrollment located in this cell. Not a live count; shoppers, visitors and event crowds are not included."),
+    irow("Jobs", fmtN(p.j || 0), "e", "Census LODES 2024 work-site blocks, annual typical weekday."),
+    irow("K-12 students", fmtN(p.s || 0), "m", "NCES CCD 2023–24, public schools."),
+    irow("College students", fmtN(p.u || 0), "m", "IPEDS fall 2023 headcount."),
+    irow("Mapped shops, restaurants, venues, gyms", fmtN(p.o || 0), "o", "OpenStreetMap places, not visits. Mapping completeness varies by area."),
+  ];
+  richCard("≈" + fmtN(Math.round(t / 182 * 10) / 10) + " people per acre", nodes.concat(districtLink(districtAt(lngLat.lng, lngLat.lat))));
+}
+function openIntel(p) {
+  const tags = asArr(p.tags), peaks = asArr(p.peaks);
+  const draw = Number(p.draw) || 0;
+  const nodes = [el("p", "kind", tags.join(" · ") + "  (derived from the mix)")];
+  nodes.push(irow("Daytime draw", "≈" + fmtN(draw) + " people", "e", "Jobs + K-12 + college enrollment within " + p.r + " km on a typical weekday. Not a live count; excludes shoppers, visitors and event crowds."));
+  const mix = el("div", "mix");
+  for (const [label, v, color] of [["Work", Number(p.jobs) || 0, "#e0607a"], ["K-12", Number(p.k12) || 0, "#60a5fa"], ["College", Number(p.col) || 0, "#a78bfa"]]) {
+    const row = el("div", "mixrow");
+    const bar = el("span", "mixbar"); const fill = el("i"); fill.style.width = (draw ? Math.max(1, Math.round(v / draw * 100)) : 0) + "%"; fill.style.background = color; bar.append(fill);
+    row.append(el("b", "", label), bar, el("em", "", draw ? Math.round(v / draw * 100) + "%" : "–"));
+    mix.append(row);
+  }
+  nodes.push(mix);
+  nodes.push(irow("Jobs", fmtN(p.jobs), "e", "Census LODES 2024. " + fmtN(p.pub) + " of them in retail, arts and food."));
+  nodes.push(irow("K-12 students", fmtN(p.k12) + " in " + p.k12n + (Number(p.k12n) === 1 ? " school" : " schools"), "m", "NCES CCD 2023–24, public schools."));
+  const cols = asArr(p.cols);
+  nodes.push(irow("College students", fmtN(p.col) + (Number(p.coln) ? " at " + p.coln + (Number(p.coln) === 1 ? " school" : " schools") : ""), "m", "IPEDS fall 2023 headcount, incl. online." + (cols.length ? " " + cols.join("; ") + "." : "")));
+  const hos = asArr(p.hos);
+  nodes.push(irow("Hospital beds", Number(p.hosn) ? fmtN(p.beds) + " at " + p.hosn + " hospitals" : "None in area", "m", "CMS Provider of Services, Q1 2025." + (hos.length ? " " + hos.join("; ") + "." : "")));
+  const ven = asArr(p.ven);
+  nodes.push(irow("Venue seats", Number(p.venn) ? fmtN(p.seats) + " at " + p.venn + " venues" + (Number(p.unk_ven) ? " (+" + p.unk_ven + " unknown)" : "") : "None in area", "p", "Published capacity, not attendance." + (ven.length ? " " + ven.join("; ") + "." : "")));
+  nodes.push(irow("Mapped places", fmtN(p.din) + " food · " + fmtN(p.ret) + " shops · " + fmtN(p.ent) + " entertainment · " + fmtN(p.fit) + " gyms · " + fmtN(p.wor) + " worship", "o", "OpenStreetMap, 13 Dec 2026. Places, not visits." + (asArr(p.malls).length ? " Malls: " + asArr(p.malls).join("; ") + "." : "") + (Number(p.parkn) ? " " + p.parkn + " major parks, " + fmtN(p.parks) + " ha." : "")));
+  nodes.push(irow("Residents", fmtN(p.res), "e", "ACS 2019–2023 tracts whose center falls inside the area. Rough."));
+  nodes.push(irow("Nearest rail", p.st + ", " + p.std + " km · " + fmtN(p.stdep) + " trains/weekday", "s", "MARTA GTFS. Busiest scheduled hour " + p.stpk + " (" + p.stpkn + " trains). Schedule, not riders."));
+  nodes.push(ridershipFor(p.st));
+  nodes.push(irow("When it peaks", peaks.length ? peaks.join(". ") + "." : "Unknown", peaks.length ? "d" : "u", "Inferred from the mix above, not measured visits. No free foot-traffic feed."));
+  if (/Hartsfield/.test(p.name)) nodes.push(irow("Air passengers", "See the airport ring", "p", "Published monthly totals from the ATL report are not counted in the daytime draw."));
+  const c = (state.districts || []).find((f) => f.properties.name === p.name);
+  if (c) nodes.push(eventsNear(c.geometry.coordinates[0], c.geometry.coordinates[1], Number(p.r) || 1.5));
+  richCard(p.name, nodes);
 }
 
 function addOverlays() {
@@ -779,6 +1053,7 @@ function useStyle(id) {
 let ticking = false;
 map.on("style.load", () => {
   addOverlays();
+  addPeopleLayers();
   applyStyleLook();
   applyVisibility();
   applyEmphasis();
@@ -787,7 +1062,7 @@ map.on("style.load", () => {
   if (!state.boundMapClick) {
     state.boundMapClick = true;
     map.on("click", (event) => {
-      const layers = ["population", "activity", "activity-3d", "roads", "stations", "schedule", "hubs-ring", "incident-lines", "flows", ...POINT_LAYERS].filter((id) => map.getLayer(id));
+      const layers = ["draw", "districts", ...DEST_IDS, "population", "activity", "activity-3d", "roads", "stations", "schedule", "hubs-ring", "incident-lines", "flows", ...POINT_LAYERS].filter((id) => map.getLayer(id));
       if (layers.length && map.queryRenderedFeatures(event.point, { layers }).length) return;
       const tract = nearestTract(event.lngLat.lat, event.lngLat.lng);
       if (tract) openTract(tract);
@@ -812,11 +1087,13 @@ function setLayer(id, on) {
     landuse: ["landuse", "landuse-line"],
     venues: ["venues", "venue-names"],
     activity: ["activity", "centers", "centers-label"],
+    districts: ["districts", "districts-label", "districts-label-minor"],
   };
   for (const layerId of extra[id] || [id]) {
     if (map.getLayer(layerId)) map.setLayoutProperty(layerId, "visibility", on ? "visible" : "none");
   }
   if (id === "activity") syncDimension();
+  if (id.startsWith("d_")) updateDestLabels();
   if (id === "crime") renderCrime(on);
   const files = {
     activity: "data/activity.geojson",
@@ -832,9 +1109,12 @@ function setLayer(id, on) {
     landuse: "data/landuse.geojson",
     parks: "data/parks.geojson",
     venues: "data/venues.geojson",
+    draw: "data/draw.geojson",
+    districts: "data/districts.geojson",
   };
+  for (const d of DEST_IDS) files[d] = "data/destinations.geojson";
   if (on && files[id] && (!HEAVY_LAYERS.has(id) || state.heavyReady)) {
-    const sourceId = files[id].includes("activity") ? "activity" : id;
+    const sourceId = files[id].includes("activity") ? "activity" : (files[id].includes("destinations") ? "dest" : id);
     loadStatic(sourceId, files[id]).then(() => { if (id === "population") paintSchedule(); }).catch(() => {});
   }
   if (on && id === "schedule" && state.heavyReady) loadStatic("population", "data/tracts.geojson").then(() => paintSchedule()).catch(() => {});
@@ -853,6 +1133,11 @@ function applyEmphasis() {
   if (!state.dim) state.dim = new Set();
   const k = (id) => (state.dim.has(id) ? 0.2 : 1);
   const paint = (id, prop, value) => { if (map.getLayer(id)) { try { map.setPaintProperty(id, prop, value); } catch (err) { /* layer not ready */ } } };
+  paint("draw", "fill-opacity", drawOpacity(k("draw")));
+  for (const c of Object.keys(DEST_CATS)) { paint(DEST_CATS[c].id, "circle-opacity", destOpacity(c, k(DEST_CATS[c].id))); paint(DEST_CATS[c].id, "circle-stroke-opacity", destOpacity(c, k(DEST_CATS[c].id))); }
+  paint("districts", "circle-stroke-opacity", DISTRICT_FADE(0.85 * k("districts")));
+  paint("districts-label", "text-opacity", DISTRICT_FADE(k("districts")));
+  paint("districts-label-minor", "text-opacity", DISTRICT_FADE(k("districts")));
   paint("activity", "fill-opacity", activityOpacity("public_per_acre", k("activity")));
   paint("activity-3d", "fill-extrusion-opacity", 0.92 * k("activity"));
   const cf = (a) => ["interpolate", ["linear"], ["zoom"], 10.6, a, 11.8, 0];
@@ -883,7 +1168,7 @@ function applyMode(mode, shouldFly = true) {
   state.dim = new Set((MODE_SPEC[mode] || {}).context || []);
   for (const [id] of TOGGLES) setLayer(id, mode === "sources" ? false : allow.has(id));
   applyEmphasis();
-  const preset = { airport: "airport", transit: "midtown", movement: "metro", all: "metro", traffic: "metro" }[mode] || "downtown";
+  const preset = { airport: "airport", transit: "midtown", movement: "metro", all: "metro", traffic: "metro", places: "metro", work: "metro" }[mode] || "downtown";
   if (shouldFly && mode !== "sources") fly(preset);
   renderLegend();
 }
@@ -1114,7 +1399,7 @@ function badgeFor(layer) {
 function paintLayerBadges(layers) {
   for (const [id] of TOGGLES) {
     const badge = document.querySelector(`.badge[data-for="${id}"]`);
-    if (badge) badge.textContent = badgeFor(layers[id]);
+    if (badge) badge.textContent = STATIC_BADGES[id] || badgeFor(layers[id]);
   }
 }
 
@@ -1123,7 +1408,7 @@ function paintStatus() {
   if (!chip) return;
   const vintages = state.vintages || {};
   const live = state.liveOffline ? "coming soon" : "on";
-  chip.textContent = `Live feeds: ${live} · Data: ${vintages.lodes || "LODES"} · ${vintages.acs || "ACS 2019–2023 5-yr"} · ${vintages.aadt || "GDOT AADT"}`;
+  chip.textContent = "Live feeds: " + live + " · Data: " + (vintages.lodes || "LODES 2024") + " · NCES 2023–24 · IPEDS 2023 · OSM Dec 2026";
   const note = document.getElementById("vintage-note");
   if (note && vintages.acs_note) note.textContent = `${vintages.acs_note} ${vintages.roads_note || ""}`.trim();
 }
@@ -1142,6 +1427,7 @@ function loadStatic(id, url) {
     const payload = await (await fetch(asset(url))).json();
     if (map.getSource(id)) map.getSource(id).setData(payload);
     if (id === "population") state.tracts = (payload.features || []).map((feature) => feature.properties);
+    if (id === "districts") state.districts = payload.features || [];
     loadedDocs[id] = url;
   })().finally(() => { delete inflightDocs[key]; });
   return inflightDocs[key];
@@ -1238,7 +1524,14 @@ async function poll() {
   paintLayerBadges(layers);
   try {
     await loadStatic("mask", "data/mask.geojson");
-    await loadStatic("activity", "data/activity.geojson");
+    await loadStatic("draw", "data/draw.geojson");
+    await Promise.all([loadStatic("dest", "data/destinations.geojson"), loadStatic("districts", "data/districts.geojson")]);
+    if (["activity", "office", "industrial", "transport"].some((id) => layerOn(id))) await loadStatic("activity", "data/activity.geojson");
+    if (!state.stubsLoaded) {
+      state.stubsLoaded = true;
+      try { state.ridership = await (await fetch(asset("data/ridership.json"))).json(); } catch (err) { state.ridership = null; }
+      try { state.eventsFeed = await (await fetch(asset("data/events_feed.json"))).json(); } catch (err) { state.eventsFeed = null; }
+    }
     await Promise.all([
       loadStatic("landuse", "data/landuse.geojson"),
       loadStatic("parks", "data/parks.geojson"),
@@ -1408,6 +1701,12 @@ function renderPanels(layers) {
     status.textContent = `${layer.stale ? "stale" : layer.status}${when ? " · " + when.slice(0, 16).replace("T", " ") + "Z" : ""}`;
     row.append(name, status);
     body.append(row);
+  }
+  for (const [k, v] of STATIC_SOURCES) {
+    const row = document.createElement("tr");
+    const a = document.createElement("td"); a.textContent = k;
+    const b = document.createElement("td"); b.textContent = v;
+    row.append(a, b); body.append(row);
   }
   renderBars(ranked, layers);
   const previous = state.samples.length > 1 ? state.samples[state.samples.length - 2].n : null;
@@ -1689,7 +1988,13 @@ function renderLegend() {
   const dim = state.dim || new Set();
   root.replaceChildren();
   const lodes = vintages.lodes || "LODES WAC 2024";
+  const destOn = DEST_IDS.filter((id) => layerOn(id) && !dim.has(id));
   const blocks = {
+    draw: () => legendBlock("Daytime draw, people per acre", "Jobs + K-12 + college enrollment expected on a typical weekday. Estimate, not a live count. Shoppers, visitors and event crowds are not included.",
+      [[DRAW_RAMP[1], "2 – 5"], [DRAW_RAMP[2], "5 – 15"], [DRAW_RAMP[3], "15 – 40"], [DRAW_RAMP[4], "40 – 100"], [DRAW_RAMP[5], "100+"]], "LODES 2024 · NCES CCD 2023–24 · IPEDS fall 2023"),
+    dest: () => legendBlock("Where people go", "Size is the measured draw. Gray fill means size unknown, not zero. Station boardings and event listings: unknown until connected.",
+      destOn.map((id) => { const c = Object.keys(DEST_CATS).find((x) => DEST_CATS[x].id === id); return [DEST_CATS[c].color, DEST_CATS[c].label + ", " + DEST_CATS[c].size]; }), "NCES · IPEDS · CMS POS Q1 2025 · OSM 13 Dec 2026 · MARTA GTFS"),
+    districts: () => legendBlock("Districts", "Tap a ring for its profile: daytime draw, mix, transit, peak times. Rings show up to zoom 12.", [["rgba(245,208,254,0.45)", "District ring, size = daytime draw"]], "Derived from the layers above"),
     activity: () => legendBlock("Public-facing jobs per acre",
       "Retail, arts, and food work sites. Zoomed out: only 10+ per acre, with rings for activity centers (all jobs within about 2 km). Annual typical weekday, estimate. Not current presence.",
       [["#7c3a00", "1 – 3"], ["#c2570c", "3 – 10"], ["#f08c1a", "10 – 30"], ["#fbbf24", "30 – 100"], ["#fff3c4", "100+"], ["rgba(251,191,36,0.25)", "Activity center ring (metro zoom)"]], lodes),
@@ -1709,7 +2014,7 @@ function renderLegend() {
     radar: () => legendBlock("Weather", "Radar, stream gauges and road weather appear when the live feed is connected. Live feeds: coming soon.", [[null, "Not connected"]], "RainViewer, USGS, GDOT"),
   };
   const mode = MODE_SPEC[state.mode] || MODE_SPEC.all;
-  const shown = Object.keys(blocks).filter((id) => layerOn(id) && !dim.has(id) && !(id === "radar" && state.mode !== "weather"));
+  const shown = Object.keys(blocks).filter((id) => (id === "dest" ? destOn.length > 0 : layerOn(id) && !dim.has(id)) && !(id === "radar" && state.mode !== "weather"));
   if (state.mode === "weather" && !shown.includes("radar")) shown.push("radar");
   shown.sort((x, y) => (y === mode.primary) - (x === mode.primary));
   shown.forEach((id, i) => {
