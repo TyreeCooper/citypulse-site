@@ -776,6 +776,22 @@ function confApply(h, dt) {
   confDistrictNow(h);
   return true;
 }
+
+function relAutoInfo(h) {
+  if (!state.hours) return { low: false, share: 1 };
+  const D = state.hours.dist || {}; const s = new Array(24).fill(0);
+  for (const k in D) for (let x = 0; x < 24; x++) s[x] += D[k][x] || 0;
+  const mx = Math.max(1, ...s); return { low: s[h] / mx < 0.32, share: s[h] / mx };
+}
+function relAutoSync(h) {
+  const a = relAutoInfo(h);
+  state.relNight = a.low;
+  state.relMode = state.relManual == null ? a.low : state.relManual;
+  const inp = document.querySelector('input[data-layer="rel_hour"]'); if (inp) inp.checked = !!state.relMode;
+  let hint = document.getElementById("rel-hint");
+  if (!hint && inp) { hint = document.createElement("small"); hint.id = "rel-hint"; hint.style.cssText = "display:block;flex-basis:100%;font-size:11px;color:#c4b5fd;margin-top:2px"; inp.parentElement.append(hint); }
+  if (hint) { hint.textContent = state.relManual != null ? "Your choice for this session" : state.relMode ? "Auto-on: night / low activity (" + Math.round(a.share * 100) + "% of the day's peak). Flip to override." : "Auto: turns on at night / low activity"; hint.hidden = false; }
+}
 function confValueExpr(h) {
   const base = state.includeRes ? ["coalesce", ["get", "cv"], 0] : ["coalesce", ["get", "h" + h], 0];
   if (!state.relMode || !state.hours) return base;
@@ -1065,6 +1081,7 @@ async function ensureDrawHeat() {
 }
 function heatWeight(e) { return ["min", 1, ["^", ["/", ["max", 0, e], 40], 0.9]]; }
 function applyTime() {
+  if (state.confReady) relAutoSync(state.scheduleHour == null ? 12 : state.scheduleHour);
   if (!state.timeCurves || !map.getLayer("draw")) return;
   if (!state.confReady) { ensureConf().then((ok) => { if (ok) applyTime(); }); }
   else confApply(state.scheduleHour == null ? 12 : state.scheduleHour, state.dayType || "weekday");
@@ -1622,7 +1639,7 @@ function setLayer(id, on) {
   }
   if (id === "activity") syncDimension();
   if (id === "res_home") { state.includeRes = on; try { applyTime(); } catch (err) {} }
-  if (id === "rel_hour") { state.relMode = on; try { applyTime(); renderLegend && renderLegend(); } catch (err) {} }
+  if (id === "rel_hour") { if (state._relUser) { state.relManual = on; state._relUser = false; } state.relMode = on; relAutoSync(state.scheduleHour == null ? 12 : state.scheduleHour); try { applyTime(); renderLegend && renderLegend(); } catch (err) {} }
   if (id.startsWith("d_")) updateDestLabels();
   if (id.startsWith("aoi")) { updateAoiFilters(); if (on) loadStatic("aoi_bounds", "data/aoi_bounds.geojson").catch(() => {}); }
   if (id === "crime") renderCrime(on);
@@ -2535,7 +2552,7 @@ function renderLegend() {
   const destOn = DEST_IDS.filter((id) => layerOn(id) && !dim.has(id));
   const aoiOn = AOI_IDS.filter((id) => layerOn(id) && !dim.has(id));
   const blocks = {
-    draw: () => state.timeCurves ? legendBlock((state.relMode ? "Confluence relative to this hour's peak, " : "Activity confluence index, ") + timeLabel(), "Where people go at this hour: workers (LODES 2024 × ATUS curves), K-12 in bell hours, college classes, shops, restaurants, nightlife, venues, parks and gyms only while open (OSM hours, else chain hours, else category-typical), hospital visitors by visiting hours, scheduled MARTA trains (schedule only, no ridership), airport travelers, traffic corridors (inner counties only, one small ingredient) and today's scheduled games. Color = people × overlap (up to ×3 where kinds meet), on one fixed scale for all hours; tap a hex for the plain people estimate. Gray = sources here but closed or low now. No hex = no mapped sources (unknown, not zero). Residents and hotel guests excluded unless toggled. Estimate, not a live count.",
+    draw: () => state.timeCurves ? legendBlock((state.relMode ? "Confluence relative to this hour's peak" + (state.relManual == null && state.relNight ? " (auto at night)" : "") + ", " : "Activity confluence index, ") + timeLabel(), "Where people go at this hour: workers (LODES 2024 × ATUS curves), K-12 in bell hours, college classes, shops, restaurants, nightlife, venues, parks and gyms only while open (OSM hours, else chain hours, else category-typical), hospital visitors by visiting hours, scheduled MARTA trains (schedule only, no ridership), airport travelers, traffic corridors (inner counties only, one small ingredient) and today's scheduled games. Color = people × overlap (up to ×3 where kinds meet), on one fixed scale for all hours; tap a hex for the plain people estimate. Gray = sources here but closed or low now. No hex = no mapped sources (unknown, not zero). Residents and hotel guests excluded unless toggled. Estimate, not a live count.",
       confLegendItems(), "Estimate · hours: OSM opening_hours, else chain brand hours, else category-typical · ATUS 2021–24 · LODES 2024 · NCES · IPEDS · CMS · MARTA GTFS · ATL 2024 passengers · GDOT AADT 2023")
       : legendBlock("Daytime draw, people per acre", "Jobs + K-12 + college enrollment. Estimate.", [[DRAW_RAMP[2], "5 – 15"], [DRAW_RAMP[4], "40 – 100"]], "LODES 2024 · NCES · IPEDS"),
     dest: () => legendBlock("Where people go", "Size is the measured draw. Gray fill means size unknown, not zero. Station boardings and event listings: unknown until connected.",
@@ -2589,6 +2606,7 @@ function buildToggles() {
     input.dataset.layer = id;
     input.addEventListener("change", () => {
       if (state.dim) state.dim.delete(id);
+      if (id === "rel_hour") state._relUser = true;
       setLayer(id, input.checked);
       applyEmphasis();
     });
