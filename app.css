@@ -302,8 +302,7 @@ body:not(.has-time) #when, body:not(.has-time) #m-time-btn { display: none !impo
 #card .mixbar { height: 7px; background: rgba(255,255,255,0.08); border-radius: 99px; overflow: hidden; }
 #card .mixbar i { display: block; height: 100%; border-radius: 99px; }
 #card .intel-link { display: block; margin: 8px 0 4px; color: #f5d0fe; font-size: 13px; }
-#card { max-height: 52vh; }
-@media (max-width: 640px) { #card { max-height: 46vh; } }
+@media (min-width: 801px) { #card { max-height: 52vh; } }
 
 /* Legend fits the screen on desktop; it scrolls with a visible hint instead of clipping. */
 #legend { max-height: calc(100vh - 230px); scrollbar-width: thin; }
