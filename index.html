@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>CityPulse ATL</title>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
-  <link rel="stylesheet" href="app.css?v=28" />
+  <link rel="stylesheet" href="app.css?v=29" />
 <link rel="icon" href="data:,">
 </head>
 <body>
@@ -16,7 +16,7 @@
       <span class="mark" aria-hidden="true"></span>
       <strong>CityPulse <em>ATL</em></strong>
     </div>
-    <p id="status-chip">Live feeds: checking · Data: loading vintages</p>
+    <p id="status-chip">Estimates · not live</p>
     <form id="search" role="search">
       <input id="q" type="search" placeholder="Search places, districts, or address" autocomplete="off" aria-label="Search Atlanta" />
       <ul id="results" hidden></ul>
@@ -64,13 +64,13 @@
     <h2>Transit by sector</h2>
     <ul id="hotspots"></ul>
     <h2>Since last poll</h2>
-    <p id="delta" class="muted">Unknown until a second reading.</p>
+    <p id="delta" class="muted">Needs a second reading.</p>
     <h2>Events now</h2>
     <ul id="now-events"></ul>
     <h2>Airport</h2>
-    <p id="airport-line" class="muted">Unknown</p>
+    <p id="airport-line" class="muted">—</p>
     <h2>Sources responding</h2>
-    <p id="responding" class="muted">Unknown</p>
+    <p id="responding" class="muted">—</p>
     <h2 id="crime-head" hidden>Crime by NPU</h2>
     <ul id="crime" hidden></ul>
   </aside>
@@ -81,7 +81,7 @@
     <label id="when" class="glass when">
       <span class="when-top"><span id="when-label">Loading…</span><select id="when-day" aria-label="Day type"><option value="weekday">Weekday</option><option value="saturday">Saturday</option><option value="sunday">Sunday</option><option value="holiday">Holiday</option></select></span>
       <input id="when-range" type="range" min="0" max="23" value="12" step="1" aria-label="Weekday hour, Eastern time" />
-      <span class="ticks" aria-hidden="true"><i>6a</i><i>12p</i><i>6p</i></span>
+      <span class="ticks" aria-hidden="true"><i>6 AM</i> <i>Noon</i> <i>6 PM</i></span>
       <small>People layer: estimate from time-use curves, not a live count. Transit dots: weekday GTFS schedule, not boardings.</small>
     </label>
   </div>
@@ -105,7 +105,7 @@
   <footer id="dashboard" hidden>
     <section class="glass">
       <h2>Demand</h2>
-      <p class="muted" id="demand">Unknown. No observed demand series is connected. Schedule pressure is an estimate, not foot traffic.</p>
+      <p class="muted" id="demand">No observed demand series is connected. Schedule pressure is an estimate, not foot traffic.</p>
     </section>
     <section class="glass">
       <h2>Movement this session</h2>
@@ -157,6 +157,6 @@
       document.addEventListener("keydown", function (e) { if (e.key === "Escape") { closeAll(); b.classList.remove("m-search-open"); } });
     })();
   </script>
-  <script src="app.js?v=28"></script>
+  <script src="app.js?v=29"></script>
 </body>
 </html>

@@ -3229,23 +3229,28 @@ document.addEventListener("keydown", (event) => {
 })();
 
 
-/* ===== CityPulse Predict: Movement view (v28). People about to leave, next 3 h, 15-min bins. Estimates only. ===== */
+/* ===== CityPulse Predict: Movement view (v29). People about to leave, 15-min bins. Estimates only. ===== */
 (function () {
   "use strict";
-  var PM = { on: false, data: null, anchor: null, sel: null, open: false, info: false, off: {}, err: null, hz: 6 };
+  var PM = { on: false, data: null, anchor: null, sel: null, off: {}, err: null, hz: 4, zc: null };
   var SRC = "data/predict/outflow.json";
   var fmtT = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" });
   var fmtD = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", hour: "numeric", minute: "2-digit" });
-  var SYM = { industrial: "triangle", hospital: "cross", airport_staff: "square", intl: "plane", nightlife: "circle", event: "star" };
+  var HZ = [[1, "15 min"], [2, "30 min"], [4, "60 min"], [8, "2 h"]];
+  var CW = { "very low": 0.25, low: 0.6, medium: 0.85, high: 1 };
   function h(tag, cls, html) { var e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
-  function N(x) { return x == null ? "unknown" : Math.round(x).toLocaleString("en-US"); }
+  function N(x) { return x == null ? "\u2014" : Math.round(x).toLocaleString("en-US"); }
+  function hzLabel() { for (var i = 0; i < HZ.length; i++) if (HZ[i][0] === PM.hz) return HZ[i][1]; return PM.hz * 15 + " min"; }
   function binTime(j) { return new Date(Date.parse(PM.data.meta.t0) + j * 900000); }
   function nowBin() { return Math.floor((Date.now() - Date.parse(PM.data.meta.t0)) / 900000); }
   function expired() { return Date.now() > Date.parse(PM.data.meta.valid_until) - 3 * 3600000; }
   function stale() { return Date.now() > Date.parse(PM.data.meta.stale_after); }
   function streams() { return PM.data.meta.streams; }
-  /* sum one zone/stream over [a, b) bins -> {lo,b,hi,unknown} ; unknown bins are never counted as zero */
+  function zname(z) { return z.name.split(":")[0]; }
+  function cw(st) { var c = String((streams()[st] || {}).confidence || ""); if (c.indexOf("very low") === 0) return CW["very low"]; if (c.indexOf("low") === 0) return CW.low; if (c.indexOf("medium daily") === 0) return 0.7; if (c.indexOf("medium") === 0) return CW.medium; return CW.high; }
+  function confTxt(st) { var c = String((streams()[st] || {}).confidence || ""); if (c.indexOf("very low") === 0) return "very low confidence"; if (c.indexOf("medium daily") === 0) return "low confidence per 15 min"; if (c.indexOf("low") === 0) return "low confidence"; if (c.indexOf("medium") === 0) return "medium confidence"; return "high confidence"; }
+  /* sum one zone/stream over bins [a, b); unknown bins are never counted as zero */
   function sumZ(zi, st, a, b) {
     var s = (PM.data.series[zi] || {})[st]; var r = { lo: 0, b: 0, hi: 0, unk: false };
     var z = PM.data.zones[zi]; if (z.unknown_bins && st === "intl") for (var u = 0; u < z.unknown_bins.length; u++) if (z.unknown_bins[u] >= a && z.unknown_bins[u] < b) r.unk = true;
@@ -3253,142 +3258,164 @@ document.addEventListener("keydown", (event) => {
     for (var i = 0; i < s.length; i++) { var j = s[i][0]; if (j >= a && j < b) { r.lo += s[i][1]; r.b += s[i][2]; r.hi += s[i][3]; } }
     return r;
   }
+  /* one definition everywhere: people leaving (b), rideshare potential (pr, hypothetical), confidence-weighted score (sc, ranking and size only) */
   function zoneSum(zi, a, b) {
-    var t = { lo: 0, b: 0, hi: 0, unk: false, by: {}, dom: null, pr: 0 }, best = -1;
+    var t = { lo: 0, b: 0, hi: 0, unk: false, by: {}, dom: null, pr: 0, prlo: 0, prhi: 0, sc: 0 }, best = -1;
     var ps = PM.data.meta.potential_rideshare_share;
     Object.keys(streams()).forEach(function (st) {
       if (PM.off[st]) return; var r = sumZ(zi, st, a, b); if (r.unk) t.unk = true;
-      if (r.b > 0 || r.hi > 0) { t.by[st] = r; t.lo += r.lo; t.b += r.b; t.hi += r.hi; t.pr += r.b * (ps[st] ? ps[st][1] : 0); if (r.b > best) { best = r.b; t.dom = st; } }
+      if (r.b > 0 || r.hi > 0) {
+        var p = ps[st] || [0, 0, 0], pr = r.b * p[1], sc = pr * cw(st);
+        t.by[st] = r; t.lo += r.lo; t.b += r.b; t.hi += r.hi; t.pr += pr; t.prlo += r.lo * p[0]; t.prhi += r.hi * p[2]; t.sc += sc;
+        if (sc > best) { best = sc; t.dom = st; }
+      }
     });
     return t;
   }
-  /* place status from its own 15-min curve around the anchor: Active (releasing now), Imminent (peak within 30 min), Developing (peak 30-120 min out), Residual (peak just passed), Inactive */
+  function dur(min) { return min < 60 ? min + " min" : Math.floor(min / 60) + " h" + (min % 60 ? " " + (min % 60) + " min" : ""); }
+  /* status from the place's own curve: releasing now, or a countdown to its peak */
   function status(zi, a) {
     var cur = zoneSum(zi, a, a + 1).b, prev = zoneSum(zi, Math.max(0, a - 2), a).b, pk = 0, pj = -1;
     for (var j = a; j < a + 8; j++) { var v = zoneSum(zi, j, j + 1).b; if (v > pk) { pk = v; pj = j; } }
     var thr = Math.max(5, pk * 0.5);
-    if (cur >= thr && cur >= pk * 0.8) return "Active";
-    if (pj >= 0 && pk >= 5 && pj - a <= 2) return "Imminent";
-    if (pj >= 0 && pk >= 5) return "Developing";
-    if (prev >= 5) return "Residual";
-    return "Inactive";
+    if (cur >= thr && cur >= pk * 0.8) return { c: "active", t: "Releasing now" };
+    if (pj > a && pk >= 5) return { c: pj - a <= 2 ? "imminent" : "developing", t: "Peaks in " + dur((pj - a) * 15) };
+    if (prev >= 5) return { c: "residual", t: "Just peaked" };
+    return { c: "inactive", t: "Quiet" };
   }
-  function bucket(v) { var br = PM.data.meta.scale_breaks_3h, k = 0; for (var i = 0; i < br.length; i++) if (v >= br[i]) k = i + 1; return k; }
-  /* ---------- icons (distinct symbol per stream) ---------- */
-  function icon(shape, color, gray) {
-    var S = 48, c = document.createElement("canvas"); c.width = c.height = S; var x = c.getContext("2d");
-    x.fillStyle = gray ? "#6b7280" : color; x.strokeStyle = "rgba(10,14,22,0.95)"; x.lineWidth = 4; x.beginPath();
-    var m = S / 2, r = 18;
-    if (shape === "triangle") { x.moveTo(m, m - r); x.lineTo(m + r, m + r * 0.8); x.lineTo(m - r, m + r * 0.8); x.closePath(); }
-    else if (shape === "square") { x.rect(m - r * 0.8, m - r * 0.8, r * 1.6, r * 1.6); }
-    else if (shape === "cross") { var w = r * 0.55; x.moveTo(m - w, m - r); x.lineTo(m + w, m - r); x.lineTo(m + w, m - w); x.lineTo(m + r, m - w); x.lineTo(m + r, m + w); x.lineTo(m + w, m + w); x.lineTo(m + w, m + r); x.lineTo(m - w, m + r); x.lineTo(m - w, m + w); x.lineTo(m - r, m + w); x.lineTo(m - r, m - w); x.lineTo(m - w, m - w); x.closePath(); }
-    else if (shape === "plane") { x.moveTo(m, m - r); x.lineTo(m + 4, m - 4); x.lineTo(m + r, m + 2); x.lineTo(m + r, m + 7); x.lineTo(m + 4, m + 4); x.lineTo(m + 3, m + 13); x.lineTo(m + 8, m + r); x.lineTo(m - 8, m + r); x.lineTo(m - 3, m + 13); x.lineTo(m - 4, m + 4); x.lineTo(m - r, m + 7); x.lineTo(m - r, m + 2); x.lineTo(m - 4, m - 4); x.closePath(); }
-    else if (shape === "star") { for (var i = 0; i < 10; i++) { var a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.45 : r; x.lineTo(m + rr * Math.cos(a), m + rr * Math.sin(a)); } x.closePath(); }
-    else { x.arc(m, m, r * 0.85, 0, Math.PI * 2); }
-    x.stroke(); x.fill();
+  /* size classes: fixed breaks on confidence-weighted potential per hour */
+  var RB = [1, 3, 8, 20, 50];
+  function bucket(rate) { var k = 0; for (var i = 0; i < RB.length; i++) if (rate >= RB[i]) k = i + 1; return k; }
+  /* ---------- icons: neutral round markers, color = stream ---------- */
+  function icon(color, gray) {
+    var S = 48, c = document.createElement("canvas"); c.width = c.height = S; var x = c.getContext("2d"), m = S / 2;
+    x.fillStyle = gray ? "#6b7280" : color; x.strokeStyle = "rgba(255,255,255,0.92)"; x.lineWidth = 4; x.beginPath(); x.arc(m, m, 14, 0, Math.PI * 2); x.fill(); x.stroke();
     return x.getImageData(0, 0, S, S);
   }
   function addIcons() {
-    Object.keys(SYM).forEach(function (st) {
+    Object.keys(streams()).forEach(function (st) {
       var col = (streams()[st] || {}).color || "#ccc";
-      if (!map.hasImage("pm-" + st)) map.addImage("pm-" + st, icon(SYM[st], col, false), { pixelRatio: 2 });
-      if (!map.hasImage("pm-" + st + "-u")) map.addImage("pm-" + st + "-u", icon(SYM[st], col, true), { pixelRatio: 2 });
+      if (!map.hasImage("pm-" + st)) map.addImage("pm-" + st, icon(col, false), { pixelRatio: 2 });
+      if (!map.hasImage("pm-" + st + "-u")) map.addImage("pm-" + st + "-u", icon(col, true), { pixelRatio: 2 });
     });
   }
   function ensureLayers() {
     if (!PM.data) return false;
     try { return ensureLayers2(); } catch (e) { map.once("idle", render); return false; }
   }
+  var EMPTY = { type: "FeatureCollection", features: [] };
   function ensureLayers2() {
     addIcons();
-    if (!map.getSource("pm-zones")) map.addSource("pm-zones", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
-    if (!map.getLayer("pm-halo")) map.addLayer({ id: "pm-halo", type: "circle", source: "pm-zones", filter: ["any", [">=", ["get", "k"], 1], [">=", ["zoom"], 9.8]], layout: { visibility: "none" },
-      paint: { "circle-radius": ["interpolate", ["linear"], ["get", "k"], 0, 7, 1, 10, 2, 15, 3, 21, 4, 28, 5, 36], "circle-color": ["get", "col"], "circle-opacity": ["case", ["get", "u"], 0.12, 0.2], "circle-stroke-width": 1, "circle-stroke-color": ["get", "col"], "circle-stroke-opacity": 0.55 } });
-    if (!map.getLayer("pm-sym")) map.addLayer({ id: "pm-sym", type: "symbol", source: "pm-zones", filter: ["any", [">=", ["get", "k"], 1], [">=", ["zoom"], 9.8]], layout: { visibility: "none", "icon-image": ["get", "ic"], "icon-allow-overlap": true, "icon-ignore-placement": true,
-      "icon-size": ["interpolate", ["linear"], ["get", "k"], 0, 0.42, 5, 0.8], "symbol-sort-key": ["-", 0, ["get", "v"]],
-      "text-field": ["step", ["zoom"], ["case", [">=", ["get", "k"], 4], ["get", "lab"], ""], 10.5, ["case", [">=", ["get", "k"], 2], ["get", "lab"], ""], 12, ["get", "lab"]],
-      "text-font": ["Noto Sans Regular"], "text-size": 11, "text-offset": [0, 1.5], "text-anchor": "top", "text-optional": true },
+    if (!map.getSource("pm-zones")) map.addSource("pm-zones", { type: "geojson", data: EMPTY });
+    if (!map.getSource("pm-rest")) map.addSource("pm-rest", { type: "geojson", data: EMPTY, cluster: true, clusterRadius: 48, clusterMaxZoom: 11 });
+    if (!map.getLayer("pm-cl")) map.addLayer({ id: "pm-cl", type: "circle", source: "pm-rest", filter: ["has", "point_count"], layout: { visibility: "none" },
+      paint: { "circle-radius": ["step", ["get", "point_count"], 13, 5, 17, 15, 22], "circle-color": "#475569", "circle-opacity": 0.8, "circle-stroke-width": 1.5, "circle-stroke-color": "rgba(255,255,255,0.8)" } });
+    if (!map.getLayer("pm-cl-n")) map.addLayer({ id: "pm-cl-n", type: "symbol", source: "pm-rest", filter: ["has", "point_count"], layout: { visibility: "none", "text-field": ["get", "point_count_abbreviated"], "text-font": ["Noto Sans Bold"], "text-size": 11, "text-allow-overlap": true }, paint: { "text-color": "#f8fafc" } });
+    if (!map.getLayer("pm-rest-dot")) map.addLayer({ id: "pm-rest-dot", type: "circle", source: "pm-rest", filter: ["!", ["has", "point_count"]], layout: { visibility: "none" },
+      paint: { "circle-radius": 4, "circle-color": ["get", "col"], "circle-opacity": 0.85, "circle-stroke-width": 1, "circle-stroke-color": "rgba(255,255,255,0.8)" } });
+    if (!map.getLayer("pm-halo")) map.addLayer({ id: "pm-halo", type: "circle", source: "pm-zones", layout: { visibility: "none" },
+      paint: { "circle-radius": ["interpolate", ["linear"], ["get", "k"], 0, 7, 1, 10, 2, 14, 3, 19, 4, 25, 5, 32], "circle-color": ["get", "col"], "circle-opacity": ["case", ["get", "u"], 0.1, 0.18], "circle-stroke-width": 1, "circle-stroke-color": ["get", "col"], "circle-stroke-opacity": 0.5 } });
+    if (!map.getLayer("pm-sym")) map.addLayer({ id: "pm-sym", type: "symbol", source: "pm-zones", layout: { visibility: "none", "icon-image": ["get", "ic"], "icon-allow-overlap": true, "icon-ignore-placement": true,
+      "icon-size": ["interpolate", ["linear"], ["get", "k"], 0, 0.42, 5, 0.85], "symbol-sort-key": ["-", 0, ["get", "v"]],
+      "text-field": ["step", ["zoom"], ["case", [">=", ["get", "k"], 3], ["get", "lab"], ""], 10.5, ["case", [">=", ["get", "k"], 2], ["get", "lab"], ""], 12, ["get", "lab"]],
+      "text-font": ["Noto Sans Regular"], "text-size": 11, "text-offset": [0, 1.5], "text-anchor": "top", "text-max-width": 9, "text-optional": true },
       paint: { "text-color": "#e5e7eb", "text-halo-color": "rgba(8,12,20,0.9)", "text-halo-width": 1.4 } });
     return true;
   }
-  function setVis(v) { ["pm-halo", "pm-sym"].forEach(function (id) { if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", v ? "visible" : "none"); }); }
+  var LAYERS = ["pm-cl", "pm-cl-n", "pm-rest-dot", "pm-halo", "pm-sym"];
+  function setVis(v) { LAYERS.forEach(function (id) { if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", v ? "visible" : "none"); }); }
+  /* metro zoom: only the biggest places draw one by one, the rest collapse into numbered clusters; everything opens up from z11.5 */
+  function zcap(z) { return z < 9.2 ? 12 : z < 10 ? 20 : z < 10.8 ? 40 : z < 11.5 ? 80 : 100000; }
+  function pushData() {
+    if (!PM.feats || !map.getSource("pm-zones")) return;
+    var c = zcap(map.getZoom()); PM.zc = c;
+    map.getSource("pm-zones").setData({ type: "FeatureCollection", features: PM.feats.filter(function (f) { return f.properties.rk < c; }) });
+    map.getSource("pm-rest").setData({ type: "FeatureCollection", features: PM.feats.filter(function (f) { return f.properties.rk >= c; }) });
+  }
+  function applyZoom() { if (PM.feats && zcap(map.getZoom()) !== PM.zc) pushData(); }
   function render() {
     if (!PM.data || !ensureLayers()) return;
-    var a = PM.anchor, b = a + 12, feats = [];
+    var a = PM.anchor, b = a + PM.hz, feats = [], per = 4 / PM.hz;
     PM.data.zones.forEach(function (z, i) {
-      var t = zoneSum(i, a, b);
-      if (!(t.b >= 1 || t.unk)) return;
-      var gray = t.unk && t.b < 1 || expired();
+      var t = zoneSum(i, a, b), rate = t.sc * per;
+      if (!(rate >= 0.15 || t.unk)) return;
+      var gray = t.unk && rate < 0.15 || expired();
       var col = gray ? "#6b7280" : (streams()[t.dom] || {}).color || "#9ca3af";
-      var short = z.name.split(":")[0].split(" / ")[0];
-      feats.push({ type: "Feature", geometry: { type: "Point", coordinates: [z.lon, z.lat] }, properties: { i: i, v: t.b, k: bucket(t.b), u: !!gray, col: col, ic: "pm-" + (t.dom || (z.kind === "intl" ? "intl" : "industrial")) + (gray ? "-u" : ""), lab: short + " ≈" + N(t.b) } });
+      feats.push({ type: "Feature", geometry: { type: "Point", coordinates: [z.lon, z.lat] }, properties: { i: i, v: t.sc, k: bucket(rate), u: !!gray, col: col, ic: "pm-" + (t.dom || (z.kind === "intl" ? "intl" : "industrial")) + (gray ? "-u" : ""), lab: zname(z) + " \u2248" + N(t.pr) } });
     });
-    map.getSource("pm-zones").setData({ type: "FeatureCollection", features: feats });
-    setVis(PM.on);
-    panel();
+    feats.sort(function (x, y) { return y.properties.v - x.properties.v; }); feats.forEach(function (f, j) { f.properties.rk = j; });
+    PM.feats = feats; pushData(); setVis(PM.on); panel();
   }
   /* ---------- panel ---------- */
   var P;
-  function conf(st) { return (streams()[st] || {}).confidence || "unknown"; }
-  function rng(r) { return "≈" + N(r.b) + " <span class=pm-rng>(" + N(r.lo) + "–" + N(r.hi) + ")</span>"; }
+  function conf(st) { return (streams()[st] || {}).confidence || ""; }
   function ranked(a, len) {
     var out = [];
-    PM.data.zones.forEach(function (z, i) { var t = zoneSum(i, a, a + len); if (t.b >= 5 && t.dom) out.push({ i: i, st: t.dom, r: t }); });
-    out.sort(function (x, y) { return y.r.b - x.r.b; });
+    PM.data.zones.forEach(function (z, i) { var t = zoneSum(i, a, a + len); if (t.sc >= 0.15 && t.dom) out.push({ i: i, st: t.dom, r: t }); });
+    out.sort(function (x, y) { return y.r.sc - x.r.sc; });
     return out;
   }
-  function peakIn(zi, st, a, b) { var s = (PM.data.series[zi] || {})[st] || [], best = null; s.forEach(function (x) { if (x[0] >= a && x[0] < b && (!best || x[2] > best[2])) best = x; }); return best; }
+  function pot(t) { return "\u2248" + N(t.pr); }
   function panel() {
     if (!P) build();
     P.hidden = !PM.on; if (!PM.on) return;
     var m = PM.data.meta, a = PM.anchor;
-    var head = P.querySelector(".pm-when"); head.textContent = "Next 3 h from " + fmtD.format(binTime(a)) + " ET";
+    P.querySelector(".pm-when").textContent = "Next " + hzLabel() + " from " + fmtD.format(binTime(a)) + " ET";
     P.querySelector("#pm-range").value = a;
-    var ban = P.querySelector(".pm-ban");
-    ban.innerHTML = expired() ? "<b>Forecast expired.</b> Shown gray: unknown, not zero." : (stale() ? "<b>Stale:</b> built " + esc(fmtD.format(new Date(m.generated_at))) + " ET." : "Estimates, not live counts. Built " + esc(fmtD.format(new Date(m.generated_at))) + " ET.");
+    P.querySelector(".pm-ban").innerHTML = expired() ? "<b>Forecast expired.</b> Shown gray: unknown, not zero." : (stale() ? "<b>Stale:</b> built " + esc(fmtD.format(new Date(m.generated_at))) + " ET." : "Estimates, not live counts. Built " + esc(fmtD.format(new Date(m.generated_at))) + " ET.");
     var body = P.querySelector(".pm-body");
     if (PM.sel != null) { body.innerHTML = detail(PM.sel); return; }
     var top = ranked(a, PM.hz).slice(0, 7);
-    var html = '<div class="pm-h">Departure radar · people starting to leave</div><div class="pm-hz">' + [[1, "15 min"], [2, "30 min"], [4, "60 min"], [8, "2 h"]].map(function (x) { return '<button type="button" data-hz="' + x[0] + '" class="' + (PM.hz === x[0] ? "on" : "") + '">' + x[1] + "</button>"; }).join("") + "</div>";
-    if (!top.length) html += '<p class="pm-mute">No modeled releases in this window. Unmodeled streams (concerts, conventions, offices) are unknown, not zero.</p>';
+    var html = '<div class="pm-h">Departure radar</div><div class="pm-hz" role="group" aria-label="Window">' + HZ.map(function (x) { return '<button type="button" data-hz="' + x[0] + '" aria-pressed="' + (PM.hz === x[0]) + '" class="' + (PM.hz === x[0] ? "on" : "") + '">' + x[1] + "</button>"; }).join("") + "</div>";
+    if (!top.length) html += '<p class="pm-mute">No modeled releases in this window. Unmodeled streams (concerts, conventions, offices) are not shown.</p>';
     html += '<ol class="pm-list">' + top.map(function (x) {
-      var z = PM.data.zones[x.i], pk = peakIn(x.i, x.st, a, a + PM.hz), stt = status(x.i, a);
-      return '<li data-i="' + x.i + '"><span class="pm-dot" style="background:' + streams()[x.st].color + '"></span><div><b>' + esc(z.name.split(":")[0]) + '</b> <span class="pm-st st-' + stt.toLowerCase() + '">' + stt + '</span><br><span class=pm-mute>' + 'mostly ' + esc(streams()[x.st].label.split(':')[0].toLowerCase()) + (pk ? " · peak " + fmtT.format(binTime(pk[0])) : "") + '</span></div><div class="pm-num">' + rng(x.r) + '<br><span class="pm-conf">' + esc(conf(x.st)) + '</span></div></li>';
+      var z = PM.data.zones[x.i], s = status(x.i, a);
+      return '<li data-i="' + x.i + '"><span class="pm-dot" style="background:' + streams()[x.st].color + '"></span><div><b>' + esc(zname(z)) + '</b><br><span class="pm-st st-' + s.c + '">' + s.t + '</span> <span class="pm-mute">' + esc(streams()[x.st].label.split(":")[0].toLowerCase()) + ' \u00b7 ' + N(x.r.b) + ' leaving</span></div><div class="pm-num"><b>' + pot(x.r) + '</b><br><span class="pm-conf" title="' + esc(conf(x.st)) + '">' + confTxt(x.st) + "</span></div></li>";
     }).join("") + "</ol>";
-    html += '<p class="pm-mute pm-small">People starting to leave (estimate). People leaving are not rides. Status: Imminent = peak within 30 min, Developing = 30 min–2 h, Active = releasing now, Residual = just passed. ' + esc(m.economics_label) + '.</p>';
+    html += '<p class="pm-mute pm-small">Ranked by rideshare potential, weighted by confidence. Potential is relative, hypothetical and uncalibrated: a movement opportunity, not a promise of rides.</p>';
     body.innerHTML = html;
   }
   function bars(zi) {
     var a = PM.anchor, mx = 1, cols = [];
     for (var j = a; j < a + 12; j++) { var segs = [], tot = 0; Object.keys(streams()).forEach(function (st) { if (PM.off[st]) return; var r = sumZ(zi, st, j, j + 1); if (r.b > 0) { segs.push([st, r.b]); tot += r.b; } }); cols.push({ j: j, segs: segs, tot: tot, unk: sumZ(zi, "intl", j, j + 1).unk }); if (tot > mx) mx = tot; }
     return '<div class="pm-bars">' + cols.map(function (c) {
-      return '<div class="pm-col" title="' + fmtT.format(binTime(c.j)) + ' ET: ≈' + N(c.tot) + '">' + (c.unk ? '<i class="pm-unk"></i>' : "") + c.segs.map(function (s) { return '<i style="height:' + Math.max(2, 64 * s[1] / mx) + 'px;background:' + streams()[s[0]].color + '"></i>'; }).join("") + "</div>";
-    }).join("") + '</div><div class="pm-axis"><span>' + fmtT.format(binTime(a)) + '</span><span>+90m</span><span>+3h</span></div>';
+      return '<div class="pm-col' + (c.j < a + PM.hz ? "" : " pm-out") + '" title="' + fmtT.format(binTime(c.j)) + ' ET: \u2248' + N(c.tot) + ' leaving">' + (c.unk ? '<i class="pm-unk"></i>' : "") + c.segs.map(function (s) { return '<i style="height:' + Math.max(2, 64 * s[1] / mx) + 'px;background:' + streams()[s[0]].color + '"></i>'; }).join("") + "</div>";
+    }).join("") + '</div><div class="pm-axis"><span>' + fmtT.format(binTime(a)) + '</span><span>15-min bars, next 3 h</span><span>+3h</span></div>';
   }
   function detail(zi) {
-    var z = PM.data.zones[zi], a = PM.anchor, t = zoneSum(zi, a, a + 12), m = PM.data.meta, ps = m.potential_rideshare_share;
-    var s = '<button class="pm-back" type="button">‹ Back</button><div class="pm-h">' + esc(z.name) + '</div>';
-    s += '<div class="pm-kpis"><div><span>Movement (people leaving, 3 h)</span><b>' + (t.unk && t.b < 1 ? "unknown" : rng(t)) + '</b></div><div><span>Rideshare potential (hypothetical, uncalibrated)</span><b>≈' + N(t.pr) + '</b></div><div><span>Status now</span><b>' + status(zi, a) + '</b></div><div><span>Driver economics</span><b class="pm-mute">uncalibrated: movement opportunity only</b></div></div>';
+    var z = PM.data.zones[zi], a = PM.anchor, t = zoneSum(zi, a, a + PM.hz), m = PM.data.meta, ps = m.potential_rideshare_share, s0 = status(zi, a);
+    var s = '<button class="pm-back" type="button">\u2039 Back</button><div class="pm-h">' + esc(zname(z)) + '</div>';
+    s += '<div class="pm-kpis"><div><span>People leaving, next ' + hzLabel() + '</span><b>' + (t.unk && t.b < 1 ? "\u2014" : rng(t)) + '</b></div><div><span>Rideshare potential (relative)</span><b>' + pot(t) + ' <span class="pm-rng">(' + N(t.prlo) + "\u2013" + N(t.prhi) + ')</span></b></div><div><span>Status</span><b>' + s0.t + '</b></div></div>';
     s += bars(zi);
-    s += '<div class="pm-h2">By stream</div><table class="pm-tab">' + Object.keys(t.by).map(function (st) { var r = t.by[st], pk = peakIn(zi, st, a, a + 12); return "<tr><td><span class=pm-dot style=\"background:" + streams()[st].color + "\"></span>" + esc(streams()[st].label) + '<br><span class="pm-mute">' + (pk ? "peak " + fmtT.format(binTime(pk[0])) + " ET · " : "") + "confidence " + esc(conf(st)) + " · ride-need share " + (ps[st] ? Math.round(ps[st][0] * 100) + "–" + Math.round(ps[st][2] * 100) + "%" : "unknown") + "</span></td><td>" + rng(r) + "</td></tr>"; }).join("") + "</table>";
-    if (t.unk) s += '<p class="pm-warn">Part of this window has no comparable history: unknown, not zero.</p>';
+    s += '<div class="pm-h2">By stream</div><table class="pm-tab">' + Object.keys(t.by).map(function (st) { var r = t.by[st], pk = peakIn(zi, st, a, a + 12); return "<tr><td><span class=pm-dot style=\"background:" + streams()[st].color + "\"></span>" + esc(streams()[st].label) + '<br><span class="pm-mute">' + (pk ? "peak " + fmtT.format(binTime(pk[0])) + " ET \u00b7 " : "") + confTxt(st) + " \u00b7 ride-need share " + (ps[st] ? Math.round(ps[st][0] * 1000) / 10 + "\u2013" + Math.round(ps[st][2] * 1000) / 10 + "%" : "\u2014") + "</span></td><td>" + rng(r) + "</td></tr>"; }).join("") + "</table>";
+    if (t.unk) s += '<p class="pm-warn">Part of this window has no comparable history, so it is left out, not counted as zero.</p>';
     var c = z.cohort || {}, ck = Object.keys(c);
-    if (ck.length) s += '<div class="pm-h2">Headcount behind it (not movement)</div><p class="pm-mute">' + ck.map(function (k) { return esc(k.replace(/_/g, " ")) + ": " + N(c[k]) + (/venues|seats|pax/.test(k) ? "" : " jobs (LODES 2024, annual)"); }).join(" · ") + "</p>";
-    if (z.rail) s += '<p class="pm-mute">Nearest rail: ' + esc(z.rail.station) + " (" + z.rail.km + " km). Last scheduled train ≈ " + esc(z.rail.last.weekday || "?") + " weekdays, " + esc(z.rail.last.saturday || "?") + " Sat (MARTA GTFS schedule; arrivals, not riders). After that, rail is not an option.</p>";
+    if (ck.length) s += '<div class="pm-h2">Headcount behind it (not movement)</div><p class="pm-mute">' + ck.map(function (k) { return esc(k.replace(/_/g, " ")) + ": " + N(c[k]) + (/venues|seats|pax/.test(k) ? "" : " jobs (LODES 2024, annual)"); }).join(" \u00b7 ") + "</p>";
+    if (z.rail) s += '<p class="pm-mute">Nearest rail: ' + esc(z.rail.station) + " (" + z.rail.km + " km). Last scheduled train \u2248 " + esc(z.rail.last.weekday || "?") + " weekdays, " + esc(z.rail.last.saturday || "?") + " Sat (MARTA GTFS schedule; arrivals, not riders).</p>";
     (z.notes || []).forEach(function (n) { s += '<p class="pm-mute pm-small">' + esc(n) + "</p>"; });
-    s += '<details class="pm-src"><summary>Sources and assumptions</summary><ul>' + Object.keys(t.by).map(function (st) { return "<li><b>" + esc(streams()[st].label) + ":</b> " + streams()[st].sources.map(esc).join("; ") + "</li>"; }).join("") + "<li>Release timing: 0–60 min after shift end; bar close −60…+45 min; game end −30…+45 min (scenarios). Low/high = attendance and timing scenarios, not statistical intervals.</li><li>Model " + esc(m.model_version) + ", forecast " + esc(m.forecast_id) + ", valid until " + esc(fmtD.format(new Date(m.valid_until))) + " ET.</li></ul></details>";
+    s += '<p class="pm-mute pm-small">Rideshare potential is hypothetical and uncalibrated. It shows where movement is, not what a driver will earn.</p>';
+    s += '<details class="pm-src"><summary>Sources and assumptions</summary><ul>' + Object.keys(t.by).map(function (st) { return "<li><b>" + esc(streams()[st].label) + ":</b> " + streams()[st].sources.map(esc).join("; ") + "</li>"; }).join("") + "<li>Release timing: 0\u201360 min after shift end; bar close \u221260\u2026+45 min; game end \u221230\u2026+45 min (scenarios). Low/high = attendance and timing scenarios, not statistical intervals.</li><li>Model " + esc(m.model_version) + ", forecast " + esc(m.forecast_id) + ", valid until " + esc(fmtD.format(new Date(m.valid_until))) + " ET.</li></ul></details>";
     return s;
+  }
+  function rng(r) { return "\u2248" + N(r.b) + " <span class=pm-rng>(" + N(r.lo) + "\u2013" + N(r.hi) + ")</span>"; }
+  function peakIn(zi, st, a, b) { var s = (PM.data.series[zi] || {})[st] || [], best = null; s.forEach(function (x) { if (x[0] >= a && x[0] < b && (!best || x[2] > best[2])) best = x; }); return best; }
+  function legendHtml() {
+    var st = streams();
+    return '<div class="pm-lg-h">Movement</div>' + Object.keys(st).map(function (k) { return '<div class="pm-lg-r"><span class="pm-dot" style="background:' + st[k].color + '"></span>' + esc(st[k].label.split(":")[0]) + "</div>"; }).join("") +
+      '<div class="pm-lg-r"><span class="pm-dot" style="background:#6b7280"></span>Unknown, not zero</div><div class="pm-lg-r"><span class="pm-lgc">9</span>Collapsed areas (zoom in)</div>' +
+      '<div class="pm-lg-s"><span class="pm-sz s1"></span><span class="pm-sz s2"></span><span class="pm-sz s3"></span> Size = rideshare potential, relative</div><div class="pm-lg-n">Estimates, not live counts.</div>';
   }
   function build() {
     P = h("aside", "pm-panel glass"); P.id = "pm-panel"; P.hidden = true;
     P.innerHTML = '<div class="pm-top"><button type="button" class="pm-fold" aria-label="Collapse or expand Movement panel"><b>Movement</b> <span class="pm-sub">people about to leave</span></button><button type="button" class="pm-i" aria-label="How this works">i</button></div>' +
-      '<div class="pm-tag">movement opportunity only · estimates</div>' +
+      '<div class="pm-tag">movement opportunity only \u00b7 estimates</div>' +
       '<div class="pm-method" hidden></div>' +
       '<div class="pm-ctl"><span class="pm-when"></span><div class="pm-row"><button type="button" class="pm-now">Now</button><input id="pm-range" type="range" min="0" step="1" aria-label="Forecast start time, 15-minute steps"></div></div>' +
       '<div class="pm-chips"></div><div class="pm-ban pm-mute pm-small"></div><div class="pm-body"></div>';
     document.body.appendChild(P);
+    var L = h("aside", "pm-legend glass"); L.id = "pm-legend"; L.innerHTML = legendHtml(); document.body.appendChild(L);
     var m = PM.data.meta;
-    P.querySelector(".pm-method").innerHTML = "<p>Each symbol is an area or venue. Size = people <b>starting to leave</b> in the next 3 hours, on one fixed scale (" + m.scale_breaks_3h.join(" / ") + "). Symbol = main reason: ▲ shift let-out, ✚ hospital shift change, ■ airport staff, ✈ international arrivals out of customs, ● bar/club let-out, ★ game let-out. Gray = unknown.</p><p>Headcount, movement, potential rideshare and driver earnings are separate numbers. Earnings are not calibrated yet, so this is a movement opportunity only, not a promise of rides. Built from public data; nothing here is live.</p>";
+    P.querySelector(".pm-method").innerHTML = "<p>Each dot is an area or venue. Color = main reason people leave. Size and rank = rideshare potential (people leaving \u00d7 the share who would plausibly need a ride, weighted by how much the source can be trusted). The number shown is the potential itself. Gray = unknown. Numbered gray circles are smaller areas collapsed at this zoom.</p><p>Headcount, movement and potential are separate numbers. Potential is hypothetical until it is calibrated against real trips. Built from public data; nothing here is live.</p>";
     var ch = P.querySelector(".pm-chips");
     Object.keys(streams()).forEach(function (st) { var b = h("button", "pm-chip on", '<span class="pm-dot" style="background:' + streams()[st].color + '"></span>' + esc(streams()[st].label.split(":")[0])); b.type = "button"; b.dataset.st = st; ch.appendChild(b); });
     var r = P.querySelector("#pm-range"); r.max = Math.max(0, m.nbins - 12);
@@ -3399,34 +3426,40 @@ document.addEventListener("keydown", (event) => {
     ch.addEventListener("click", function (ev) { var b = ev.target.closest(".pm-chip"); if (!b) return; PM.off[b.dataset.st] = !PM.off[b.dataset.st]; b.classList.toggle("on", !PM.off[b.dataset.st]); render(); });
     P.querySelector(".pm-body").addEventListener("click", function (ev) {
       if (ev.target.closest(".pm-back")) { PM.sel = null; panel(); return; }
-      var hz = ev.target.closest("[data-hz]"); if (hz) { PM.hz = +hz.dataset.hz; panel(); return; }
+      var hz = ev.target.closest("[data-hz]"); if (hz) { PM.hz = +hz.dataset.hz; render(); return; }
       var li = ev.target.closest("li[data-i]"); if (li) { select(+li.dataset.i, true); }
     });
     if (window.matchMedia("(max-width: 640px)").matches) P.classList.add("pm-min");
   }
-  function select(i, fly) { PM.sel = i; if (P) P.classList.remove("pm-min"); var z = PM.data.zones[i]; if (fly) map.easeTo({ center: [z.lon, z.lat], zoom: Math.max(map.getZoom(), 10.5) }); panel(); }
-  /* tap handler, called first by the main map click: in the Movement view our symbols win, district rings never take the tap */
+  function hideCard() { var cd = document.getElementById("card"); if (cd) cd.hidden = true; }
+  function select(i, fly) { PM.sel = i; hideCard(); if (P) P.classList.remove("pm-min"); var z = PM.data.zones[i]; if (fly) map.easeTo({ center: [z.lon, z.lat], zoom: Math.max(map.getZoom(), 10.5) }); panel(); }
+  /* tap handler, called first by the main map click: in the Movement view our dots win, district rings never take the tap */
   window.__pmClick = function (event) {
     if (!PM.on || !map.getLayer("pm-sym")) return false;
-    var tp = window.matchMedia && matchMedia("(pointer: coarse)").matches ? 16 : 8;
-    var f = map.queryRenderedFeatures([[event.point.x - tp, event.point.y - tp], [event.point.x + tp, event.point.y + tp]], { layers: ["pm-sym", "pm-halo"] });
-    if (!f.length) return false;
-    select(f[0].properties.i, false); return true;
+    var tp = window.matchMedia && matchMedia("(pointer: coarse)").matches ? 16 : 8, bb = [[event.point.x - tp, event.point.y - tp], [event.point.x + tp, event.point.y + tp]];
+    var f = map.queryRenderedFeatures(bb, { layers: ["pm-sym", "pm-halo", "pm-rest-dot"] });
+    if (f.length) { select(f[0].properties.i, false); return true; }
+    var c = map.queryRenderedFeatures(bb, { layers: ["pm-cl", "pm-cl-n"] });
+    if (c.length) { map.easeTo({ center: c[0].geometry.coordinates, zoom: Math.min(map.getZoom() + 1.8, 12) }); return true; }
+    return false;
   };
   function setOn(v) {
     if (v === PM.on) return; PM.on = v;
     if (v && !PM.data) { load(); return; }
     document.body.classList.toggle("pm-active", v);
+    if (v) hideCard();
     if (P) P.hidden = !v; setVis(v); if (v) render();
   }
   function load() {
     fetch(SRC + "?t=" + Math.floor(Date.now() / 600000)).then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }).then(function (d) {
+      if (PM.on) hideCard();
       PM.data = d; PM.anchor = Math.min(Math.max(0, nowBin()), d.meta.nbins - 12); document.body.classList.toggle("pm-active", PM.on); render();
-    }).catch(function (e) { PM.err = String(e); if (!P) { P = h("aside", "pm-panel glass"); P.id = "pm-panel"; document.body.appendChild(P); } P.hidden = false; P.innerHTML = "<b>Movement</b><p class='pm-mute'>Forecast file unavailable (" + esc(PM.err) + "). Unknown, not zero.</p>"; });
+    }).catch(function (e) { PM.err = String(e); if (!P) { P = h("aside", "pm-panel glass"); P.id = "pm-panel"; document.body.appendChild(P); } P.hidden = false; P.innerHTML = "<b>Movement</b><p class='pm-mute'>Forecast file unavailable (" + esc(PM.err) + ").</p>"; });
   }
   function sync() { setOn(typeof state !== "undefined" && state.mode === "movement"); }
   document.addEventListener("click", function (ev) { if (ev.target.closest("#modes button")) setTimeout(sync, 0); }, true);
   map.on("styledata", function () { if (PM.on && PM.data && !map.getLayer("pm-sym")) setTimeout(render, 50); });
+  map.on("zoom", applyZoom);
   map.on("load", function () { setTimeout(sync, 300); var q = new URLSearchParams(location.search); if (q.get("movement") === "1") { var b = document.querySelector('#modes button[data-mode="movement"]'); if (b) b.click(); } });
   setInterval(function () { if (PM.on && PM.data && PM.sel == null && PM.anchor === Math.max(0, nowBin() - 1)) { PM.anchor = Math.max(0, nowBin()); render(); } }, 60000);
   window.__pm = PM;
@@ -3462,7 +3495,15 @@ document.addEventListener("keydown", (event) => {
     });
   }
   var lg = document.getElementById("legend");
-  if (lg) { foldLegend(lg); new MutationObserver(function () { foldLegend(lg); }).observe(lg, { childList: true, subtree: true }); }
+  if (lg) { atlNote(lg); foldLegend(lg); new MutationObserver(function () { atlNote(lg); foldLegend(lg); }).observe(lg, { childList: true, subtree: true }); }
+  /* legend: what the "Atlanta ≈Nk people now" label covers */
+  var ATL_NOTE = "On the map, \u201cAtlanta \u2248Nk people now\u201d is modeled activity (estimate) summed over the district areas for this hour. It is not a measured count. Tap Atlanta for the breakdown.";
+  function atlNote(root) {
+    root.querySelectorAll(".legend-block").forEach(function (b) {
+      var h = b.querySelector("strong"); if (!h || !/confluence/i.test(h.textContent) || b.querySelector(".pf-atl")) return;
+      var n = document.createElement("div"); n.className = "pf-fold pf-atl"; n.textContent = ATL_NOTE; b.insertBefore(n, b.querySelector(".pf-fold") || null);
+    });
+  }
   /* unknown -> compact dash with tooltip, inside cards and panels only */
   var UNK = /^\s*(city )?unknown\b[\s.:,]*/i;
   function dash(root) {
@@ -3512,4 +3553,65 @@ document.addEventListener("keydown", (event) => {
   radar(); setInterval(radar, 10 * 60 * 1000);
   /* airport panel body is created later */
   var aiTry = 0, aiT = setInterval(function () { var e = document.getElementById("ai-body"); if (e && !e.dataset.pfo) { e.dataset.pfo = "1"; dash(e); new MutationObserver(function () { dash(e); }).observe(e, { childList: true, subtree: true }); } if (++aiTry > 60) clearInterval(aiT); }, 1000);
+  /* mobile: collapsible right control rail */
+  (function () {
+    var fl = document.getElementById("float"); if (!fl || fl.querySelector(".pf-rail")) return;
+    var b = document.createElement("button"); b.type = "button"; b.className = "pf-rail"; b.setAttribute("aria-label", "Hide map controls"); b.title = "Hide map controls";
+    b.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
+    function set(min) { document.body.classList.toggle("pf-rail-min", min); b.setAttribute("aria-label", min ? "Show map controls" : "Hide map controls"); b.title = b.getAttribute("aria-label"); b.setAttribute("aria-expanded", String(!min)); try { sessionStorage.setItem("pf-rail", min ? "1" : "0"); } catch (e) {} }
+    b.addEventListener("click", function (ev) { ev.stopPropagation(); set(!document.body.classList.contains("pf-rail-min")); });
+    fl.insertBefore(b, fl.firstChild);
+    var saved = null; try { saved = sessionStorage.getItem("pf-rail"); } catch (e) {}
+    set(saved === "1");
+    /* in Movement on a phone the rail would sit behind the bottom sheet: start it collapsed unless the user chose */
+    new MutationObserver(function () { if (document.body.classList.contains("pm-active") && saved === null && window.matchMedia("(max-width: 640px)").matches && !fl.dataset.pfAuto) { fl.dataset.pfAuto = "1"; set(true); try { sessionStorage.removeItem("pf-rail"); } catch (e) {} } }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+  })();
 })();
+
+/* ===== v29 polish 2: event filter, tabs, cards, labels, scroll hints ===== */
+(function () {
+  "use strict";
+  var mobile = function () { return window.matchMedia("(max-width: 640px)").matches; };
+  /* games: outside the Events tab only imminent or active ones draw (labels, glow and dots) */
+  var IMM = ["match", ["get", "st"], ["arrivals", "progress", "departures", "today"], true, false], EVL = ["ev-label", "ev-glow", "ev-dot"], ORIG = {}, sf = map.setFilter.bind(map);
+  function eff(id) { var o = ORIG[id]; if (state.mode === "events") return o || null; return o ? ["all", IMM, o] : IMM; }
+  map.setFilter = function (id, f, o) { if (EVL.indexOf(id) >= 0) { ORIG[id] = f; return sf(id, eff(id), o); } return sf(id, f, o); };
+  function evReapply() { EVL.forEach(function (id) { if (!map.getLayer(id)) return; if (!(id in ORIG)) ORIG[id] = map.getFilter(id) || null; try { sf(id, eff(id)); } catch (e) {} }); }
+  map.on("idle", evReapply);
+  document.addEventListener("click", function (ev) { if (ev.target.closest("#modes button")) setTimeout(evReapply, 60); }, true);
+  /* tabs: active tab is obvious and always scrolled into view on a phone */
+  var modes = document.getElementById("modes");
+  function reveal() { var b = modes && modes.querySelector("button.on"); if (!b || modes.scrollWidth <= modes.clientWidth + 2) return; modes.scrollTo({ left: Math.max(0, b.offsetLeft - (modes.clientWidth - b.offsetWidth) / 2), behavior: "smooth" }); }
+  if (modes) { new MutationObserver(function () { setTimeout(reveal, 30); }).observe(modes, { attributes: true, subtree: true, attributeFilter: ["class"] }); [600, 2000, 5000].forEach(function (t) { setTimeout(reveal, t); }); }
+  /* cards: no category codes, no empty rows, Five Points and other tags tidied */
+  var CODE = /^\s*\d{2} [A-Za-z][A-Za-z &/]*? \u00b7 /;
+  function tidyCard(root) {
+    root.querySelectorAll(".kind, p.kind").forEach(function (k) { var t = k.textContent; if (CODE.test(t)) k.textContent = t.replace(CODE, ""); });
+    var h3 = root.querySelector("h3"), hid = 0;
+    root.querySelectorAll(".irow").forEach(function (r) {
+      if (r.hidden) { hid++; return; }
+      var v = r.querySelector(".ival"); if (!v) return; var t = (v.textContent || "").trim();
+      if (/^(city )?unknown\b/i.test(t) || t === "\u2014" || t === "") { r.hidden = true; hid++; }
+    });
+    var tail = root.querySelector(".pf-hid");
+    if (hid && !tail) { var p = document.createElement("p"); p.className = "pf-hid"; p.textContent = "Fields with no free source are not shown."; var c = root.querySelector("button:last-of-type"); root.insertBefore(p, c && c.parentNode === root ? c : null); }
+  }
+  var card = document.getElementById("card");
+  if (card) new MutationObserver(function () { if (!card.hidden) tidyCard(card); }).observe(card, { childList: true, subtree: true });
+  /* map labels: draw above markers, keep clear of each other, shorter employer names until zoom 13 */
+  var done = false;
+  function labels() {
+    if (done || !map.getLayer("aoi-label") || !map.getLayer("dest-label")) return; done = true;
+    ["venue-names", "dest-label", "aoi-label", "aoi-label-minor"].forEach(function (id) { if (!map.getLayer(id)) return; try { map.setLayoutProperty(id, "text-padding", 6); map.moveLayer(id); } catch (e) {} });
+    ["aoi-label", "aoi-label-minor"].forEach(function (id) { try { map.setLayoutProperty(id, "text-field", ["step", ["zoom"], ["coalesce", ["get", "ns"], ["get", "n"]], 13, ["get", "n"]]); } catch (e) {} });
+  }
+  map.on("idle", labels);
+  /* phones: lighter polygons by default */
+  if (mobile()) { var op = document.getElementById("opacity"), sv = null; try { sv = sessionStorage.getItem("pf-op"); } catch (e) {} if (op && sv === null) { setTimeout(function () { op.value = "55"; op.dispatchEvent(new Event("input", { bubbles: true })); try { sessionStorage.setItem("pf-op", "1"); } catch (e) {} }, 1500); } }
+  /* scroll hint: a fade at the bottom of any panel that scrolls */
+  var HINT = ["#card", "#legend", "#pm-panel", "#layers", "#source-drawer", "#intel", ".pm-body"];
+  function hint(e) { var more = e.scrollHeight > e.clientHeight + 6 && e.scrollTop + e.clientHeight < e.scrollHeight - 6; e.classList.toggle("pf-more", more); }
+  function bindHints() { HINT.forEach(function (s) { document.querySelectorAll(s).forEach(function (e) { if (!e.dataset.pfh) { e.dataset.pfh = "1"; e.addEventListener("scroll", function () { hint(e); }, { passive: true }); } hint(e); }); }); }
+  setInterval(bindHints, 700);
+})();
+

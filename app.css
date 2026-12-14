@@ -484,3 +484,36 @@ body:not(.has-time) #when, body:not(.has-time) #m-time-btn { display: none !impo
 #status-chip{cursor:help}
 .tag.u{display:none}
 @media (min-width:641px){#pm-panel{right:64px!important}}
+.pf-rail{display:none!important}
+.legend-block .pf-atl{font-size:12px;color:#9aa7b8}
+@media (max-width:640px){
+  #float > .pf-rail{display:grid!important;place-items:center;color:#94a3b8}
+  body.pf-rail-min #float > button:not(.pf-rail){display:none!important}
+  body.pf-rail-min #float{padding:2px;min-height:0}
+  body.pf-rail-min #float > .pf-rail svg{transform:rotate(180deg)}
+}
+
+/* v29 */
+.pm-col.pm-out{opacity:.35}
+.pm-hz button.on{color:#111827;background:#fbbf24;border-color:#fbbf24;font-weight:700;box-shadow:0 0 0 2px rgba(251,191,36,.28)}
+.pm-st{white-space:nowrap}
+.pm-list li .pm-mute{font-size:11.5px}
+.pm-conf{white-space:normal;display:inline-block;max-width:120px;line-height:1.2}
+.pm-legend{position:fixed;left:12px;bottom:44px;width:230px;z-index:5;padding:10px 12px;border-radius:12px;font-size:12px;color:#e5e7eb;display:none}
+body.pm-active .pm-legend{display:block}
+.pm-lg-h{font-weight:700;margin-bottom:4px}
+.pm-lg-r{display:flex;align-items:center;gap:2px;margin:2px 0}
+.pm-lgc{display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;background:#475569;border:1px solid rgba(255,255,255,.8);font-size:9px;font-weight:700;margin-right:4px}
+.pm-lg-s{display:flex;align-items:center;gap:4px;margin-top:6px;color:#cbd5e1}
+.pm-sz{display:inline-block;border-radius:50%;border:1.5px solid #94a3b8}.pm-sz.s1{width:8px;height:8px}.pm-sz.s2{width:13px;height:13px}.pm-sz.s3{width:19px;height:19px}
+.pm-lg-n{margin-top:4px;color:#94a3b8;font-size:11px}
+body.pm-active #dock{display:none!important}
+@media (max-width:640px){.pm-legend{display:none!important}}
+#modes button.on{background:rgba(251,191,36,.3);color:#fff;font-weight:600;box-shadow:inset 0 -2px 0 #fbbf24}
+@media (max-width:640px){
+  #modes{background:rgba(6,10,18,.97)!important;-webkit-mask-image:none!important;mask-image:none!important;backdrop-filter:blur(10px)}
+  .topbar{background:rgba(8,12,20,.97)!important;backdrop-filter:blur(10px)}
+}
+.pf-more::after{content:"";position:sticky;bottom:-1px;display:block;height:26px;margin-top:-26px;background:linear-gradient(to bottom,rgba(11,17,26,0),rgba(11,17,26,.96));pointer-events:none}
+.pf-hid{color:#94a3b8;font-size:11px;margin:6px 0 0}
+
