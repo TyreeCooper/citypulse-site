@@ -1137,7 +1137,7 @@ async function locOnFix(pos) {
   try { applyTime(); } catch (err) {}
   const d = districtAt(lng, lat); const dn = d ? d.properties.name : null;
   const hex = ok ? locNearestHex(lng, lat) : null;
-  if (!hex) { locToast((dn ? "You're in " + dn + ". " : "") + "No mapped activity sources at your exact spot (unknown, not zero)." + (acc > 150 ? " Accuracy ±" + Math.round(acc) + " m." : ""), "", false); return; }
+  if (!hex) { locToast((dn ? "You're in " + dn + ". " : "") + "No mapped activity sources at your exact spot (blank, not zero)." + (acc > 150 ? " Accuracy ±" + Math.round(acc) + " m." : ""), "", false); return; }
   const dt = dayTypeNow; const ev = ((state.evH || [])[h] || {})[hex.properties.i];
   const r = ccHex(state.conf, hex.properties.i, hex.properties, ccCtx(state.timeCurves, h, dt), { res: !!state.includeRes, ev });
   const n = r.tot >= 100 ? Math.round(r.tot / 10) * 10 : Math.round(r.tot);
@@ -2741,7 +2741,7 @@ function openTract(tract) {
   const title = document.createElement("h3");
   title.textContent = tract.name ? `Tract ${tract.name}` : `Tract ${tract.geoid || tract.tract}`;
   const note = document.createElement("p");
-  note.textContent = "Hypothesis. Each component is separate. Unknown stays blank here as unknown, not zero.";
+  note.textContent = "Hypothesis. Each component is separate. Missing values stay blank here, never zero.";
   card.append(
     handle,
     title,
@@ -2872,10 +2872,10 @@ function renderLegend() {
   const destOn = DEST_IDS.filter((id) => layerOn(id) && !dim.has(id));
   const aoiOn = AOI_IDS.filter((id) => layerOn(id) && !dim.has(id));
   const blocks = {
-    draw: () => state.timeCurves ? legendBlock((state.relMode ? "Confluence relative to this hour's peak" + (state.relManual == null && state.relNight ? " (auto at night)" : "") + ", " : "Activity confluence index, ") + timeLabel(), "Where people go at this hour: workers (LODES 2024 × ATUS curves, incl. an estimated night shift), K-12 in bell hours, college classes, shops, restaurants, nightlife, venues, parks and gyms only while open (OSM hours, else chain hours, else category-typical), hospital visitors by visiting hours, scheduled MARTA trains (schedule only, no ridership), airport travelers, bars on a late-Friday/Saturday curve and today's scheduled games at expected attendance. Places count customers only (staff are counted once, in jobs). Traffic corridors (inner counties) tint the color but are never counted as people. Color = (people + traffic signal) × overlap (up to ×3 where kinds meet), on one fixed scale for all hours; tap a hex for the plain people estimate. Gray = sources here but closed or low now. No hex = no mapped sources (unknown, not zero). Residents and hotel guests excluded unless toggled. Estimate, not a live count.",
+    draw: () => state.timeCurves ? legendBlock((state.relMode ? "Confluence relative to this hour's peak" + (state.relManual == null && state.relNight ? " (auto at night)" : "") + ", " : "Activity confluence index, ") + timeLabel(), "Where people go at this hour: workers (LODES 2024 × ATUS curves, incl. an estimated night shift), K-12 in bell hours, college classes, shops, restaurants, nightlife, venues, parks and gyms only while open (OSM hours, else chain hours, else category-typical), hospital visitors by visiting hours, scheduled MARTA trains (schedule only, no ridership), airport travelers, bars on a late-Friday/Saturday curve and today's scheduled games at expected attendance. Places count customers only (staff are counted once, in jobs). Traffic corridors (inner counties) tint the color but are never counted as people. Color = (people + traffic signal) × overlap (up to ×3 where kinds meet), on one fixed scale for all hours; tap a hex for the plain people estimate. Gray = sources here but closed or low now. No hex = no mapped sources (blank, not zero). Residents and hotel guests excluded unless toggled. Estimate, not a live count.",
       confLegendItems(), "Estimate · hours: OSM opening_hours, else chain brand hours, else category-typical · ATUS 2021–24 · LODES 2024 · NCES · IPEDS · CMS · MARTA GTFS · ATL 2024 passengers · GDOT AADT 2023")
       : legendBlock("Daytime draw, people per acre", "Jobs + K-12 + college enrollment. Estimate.", [[DRAW_RAMP[2], "5 – 15"], [DRAW_RAMP[4], "40 – 100"]], "LODES 2024 · NCES · IPEDS"),
-    dest: () => legendBlock("Where people go", "Size is the measured draw. Gray fill means size unknown, not zero. Station boardings and event listings: unknown until connected.",
+    dest: () => legendBlock("Where people go", "Size is the measured draw. Gray fill means size not measured (not zero). Station boardings and ticket listings are not connected yet.",
       destOn.map((id) => { const c = Object.keys(DEST_CATS).find((x) => DEST_CATS[x].id === id); return [DEST_CATS[c].color, DEST_CATS[c].label + ", " + DEST_CATS[c].size]; }), "NCES · IPEDS · CMS POS Q1 2025 · OSM 13 Dec 2026 · MARTA GTFS"),
     aoi: () => legendBlock("Activity layers (site registry)", "Size = map priority, not crowd size. Biggest sites show zoomed out; all sites by zoom 14. White ring = official or reported source. Faded, no ring = mapped in OpenStreetMap, unverified. Tap for capacity, employment, hours, source.",
       aoiOn.map((id) => { const n = Number(id.slice(4)); return [AOI_LAYERS[n].color, AOI_LAYERS[n].label]; }), "OSHA ITA 2024 · CMS · IPEDS · MARTA GTFS · venue listings · OSM 13 Dec 2026"),
@@ -3362,7 +3362,7 @@ document.addEventListener("keydown", (event) => {
     var m = PM.data.meta, a = PM.anchor;
     P.querySelector(".pm-when").textContent = "Next " + hzLabel() + " from " + fmtD.format(binTime(a)) + " ET";
     P.querySelector("#pm-range").value = a;
-    P.querySelector(".pm-ban").innerHTML = expired() ? "<b>Forecast expired.</b> Shown gray: unknown, not zero." : (stale() ? "<b>Stale:</b> built " + esc(fmtD.format(new Date(m.generated_at))) + " ET." : "Estimates, not live counts. Built " + esc(fmtD.format(new Date(m.generated_at))) + " ET.");
+    P.querySelector(".pm-ban").innerHTML = expired() ? "<b>Forecast expired.</b> Shown gray: no current estimate (not zero)." : (stale() ? "<b>Stale:</b> built " + esc(fmtD.format(new Date(m.generated_at))) + " ET." : "Estimates, not live counts. Built " + esc(fmtD.format(new Date(m.generated_at))) + " ET.");
     var body = P.querySelector(".pm-body");
     if (PM.sel != null) { body.innerHTML = detail(PM.sel); return; }
     var top = ranked(a, PM.hz).slice(0, 7);
@@ -3402,7 +3402,7 @@ document.addEventListener("keydown", (event) => {
   function legendHtml() {
     var st = streams();
     return '<div class="pm-lg-h">Movement</div>' + Object.keys(st).map(function (k) { return '<div class="pm-lg-r"><span class="pm-dot" style="background:' + st[k].color + '"></span>' + esc(st[k].label.split(":")[0]) + "</div>"; }).join("") +
-      '<div class="pm-lg-r"><span class="pm-dot" style="background:#6b7280"></span>Unknown, not zero</div><div class="pm-lg-r"><span class="pm-lgc">9</span>Collapsed areas (zoom in)</div>' +
+      '<div class="pm-lg-r"><span class="pm-dot" style="background:#6b7280"></span>No estimate (not zero)</div><div class="pm-lg-r"><span class="pm-lgc">9</span>Collapsed areas (zoom in)</div>' +
       '<div class="pm-lg-s"><span class="pm-sz s1"></span><span class="pm-sz s2"></span><span class="pm-sz s3"></span> Size = rideshare potential, relative</div><div class="pm-lg-n">Estimates, not live counts.</div>';
   }
   function build() {
@@ -3615,3 +3615,130 @@ document.addEventListener("keydown", (event) => {
   setInterval(bindHints, 700);
 })();
 
+
+
+/* ===== CityPulse Airport: holiday outlook (v30). Estimates from last year's same-period pattern; not live. ===== */
+(function () {
+  "use strict";
+  var HO = { on: false, data: null, view: "pick", day: null, err: null, min: false };
+  var SRC = "data/airport/holiday_outlook.json";
+  var VIEWS = { pick: { t: "Intl pickups", s: "International curb (F/E), after customs" }, drop: { t: "Drop-offs", s: "Trips to ATL, all terminals" }, ret: { t: "After a drop", s: "Domestic drop-offs: return empty or reposition" } };
+  function h(tag, cls, html) { var e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function N(x) { return Math.round(x).toLocaleString("en-US"); }
+  function hr(x) { x = (x + 24) % 24; return (x % 12 || 12) + (x < 12 ? " AM" : " PM"); }
+  function pct(p) { return (p > 0 ? "+" : "") + Math.round(p) + "%"; }
+  function dname(ds, o) { var p = ds.split("-"); return new Intl.DateTimeFormat("en-US", Object.assign({ timeZone: "UTC" }, o)).format(new Date(Date.UTC(+p[0], +p[1] - 1, +p[2]))); }
+  function todayET() { var f = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }); return f.format(new Date()); }
+  function sumArr(a, b) { return a.map(function (x, i) { return x + (b ? b[i] : 0); }); }
+  /* one series per view: hourly base / lo / hi / normal */
+  function ser(d) {
+    if (HO.view === "pick") return { b: d.intl_pickup.hours, lo: d.intl_pickup.hours_lo, hi: d.intl_pickup.hours_hi, n: d.intl_pickup.hours_normal };
+    var a = d.dropoff_dom, c = d.dropoff_intl;
+    return { b: sumArr(a.hours, c.hours), lo: sumArr(a.hours_lo, c.hours_lo), hi: sumArr(a.hours_hi, c.hours_hi), n: sumArr(a.hours_normal, c.hours_normal) };
+  }
+  function tot(a) { return a.reduce(function (x, y) { return x + y; }, 0); }
+  function spike(d) { var s = ser(d), n = tot(s.n); return n ? 100 * (tot(s.b) / n - 1) : 0; }
+  function cls(p) { return p >= 30 ? "s3" : p >= 15 ? "s2" : p >= 0 ? "s1" : "s0"; }
+  function day() { var ds = HO.data.days; for (var i = 0; i < ds.length; i++) if (ds[i].date === HO.day) return ds[i]; return ds[0]; }
+  var P;
+  function build() {
+    P = h("aside", "ho-panel glass"); P.id = "ho-panel"; P.hidden = true;
+    P.innerHTML = '<div class="ho-top"><button type="button" class="ho-fold" aria-label="Collapse or expand holiday outlook"><b>ATL holiday outlook</b> <span class="ho-sub"></span></button></div>' +
+      '<div class="ho-tabs" role="group" aria-label="View">' + Object.keys(VIEWS).map(function (k) { return '<button type="button" data-v="' + k + '">' + VIEWS[k].t + '</button>'; }).join("") + '</div>' +
+      '<div class="ho-body"></div>';
+    document.body.appendChild(P);
+    P.querySelector(".ho-fold").addEventListener("click", function () { HO.min = !HO.min; P.classList.toggle("ho-min", HO.min); });
+    P.addEventListener("click", function (ev) {
+      var v = ev.target.closest("[data-v]"); if (v) { HO.view = v.dataset.v; render(); return; }
+      var c = ev.target.closest("[data-d]"); if (c) { HO.day = c.dataset.d; render(); return; }
+    });
+    if (window.matchMedia("(max-width: 640px)").matches) { HO.min = true; P.classList.add("ho-min"); }
+  }
+  function chart(d) {
+    var s = ser(d), W = 320, H = 120, L = 30, R = 6, T = 8, B = 18, cv = document.createElement("canvas"), dpr = window.devicePixelRatio || 1;
+    cv.width = W * dpr; cv.height = H * dpr; cv.style.width = "100%"; cv.style.maxWidth = W + "px"; cv.setAttribute("role", "img");
+    var g = cv.getContext("2d"); g.scale(dpr, dpr);
+    var mx = Math.max.apply(null, s.hi.concat(s.n).concat([1])), bw = (W - L - R) / 24;
+    function y(v) { return T + (H - T - B) * (1 - v / mx); }
+    g.font = "10px system-ui,sans-serif"; g.fillStyle = "#94a3b8"; g.strokeStyle = "rgba(148,163,184,.18)"; g.lineWidth = 1;
+    [0, 0.5, 1].forEach(function (f) { var yy = y(mx * f); g.beginPath(); g.moveTo(L, yy); g.lineTo(W - R, yy); g.stroke(); g.fillText(f ? N(mx * f / 1000) + "k" : "0", 2, yy + 3); });
+    var pkH = 0; s.b.forEach(function (v, i) { if (v > s.b[pkH]) pkH = i; });
+    for (var i = 0; i < 24; i++) {
+      var x = L + i * bw, up = s.n[i] > 0 && s.b[i] >= s.n[i] * 1.15;
+      g.fillStyle = up ? "#f59e0b" : (HO.view === "pick" ? "#38bdf8" : "#a78bfa");
+      g.fillRect(x + 1, y(s.b[i]), bw - 2, y(0) - y(s.b[i]));
+      g.strokeStyle = "rgba(226,232,240,.55)"; g.beginPath(); g.moveTo(x + bw / 2, y(s.lo[i])); g.lineTo(x + bw / 2, y(s.hi[i])); g.stroke();
+    }
+    g.strokeStyle = "#e5e7eb"; g.setLineDash([3, 3]); g.beginPath();
+    for (var j = 0; j < 24; j++) { var xx = L + (j + 0.5) * bw; if (j) g.lineTo(xx, y(s.n[j])); else g.moveTo(xx, y(s.n[j])); }
+    g.stroke(); g.setLineDash([]);
+    g.fillStyle = "#94a3b8"; [0, 6, 12, 18].forEach(function (t) { g.fillText(hr(t).replace(" ", ""), L + t * bw, H - 5); });
+    cv.setAttribute("aria-label", "Hourly estimate, peak " + hr(pkH));
+    return cv;
+  }
+  function topHours(d, n) {
+    var s = ser(d), a = [];
+    for (var i = 0; i < 24; i++) a.push(i);
+    a.sort(function (x, y) { return s.b[y] - s.b[x]; });
+    return a.slice(0, n).sort(function (x, y) { return x - y; }).map(function (i) { var p = s.n[i] ? 100 * (s.b[i] / s.n[i] - 1) : 0; return '<li><b>' + hr(i) + '</b> \u2248' + N(s.b[i]) + ' <span class="ho-rng">(' + N(s.lo[i]) + '\u2013' + N(s.hi[i]) + ')</span> <span class="ho-sp ' + cls(p) + '">' + pct(p) + '</span></li>'; }).join("");
+  }
+  function notes(d) {
+    var o = [];
+    if (d.holiday) o.push('<span class="ho-tag t-hol">' + esc(d.holiday) + '</span>');
+    (d.school || []).forEach(function (x) { o.push('<span class="ho-tag t-sch">' + esc(x) + '</span>'); });
+    (d.events || []).forEach(function (x) { o.push('<span class="ho-tag t-ev">' + esc(x) + '</span>'); });
+    if (d.weather && d.weather.length) d.weather.forEach(function (x) { o.push('<span class="ho-tag t-wx">NWS: ' + esc(x) + '</span>'); });
+    else if (d.weather) o.push('<span class="ho-tag">NWS 7-day: no disruption flag</span>');
+    return o.join(" ");
+  }
+  function render() {
+    if (!P) build();
+    P.hidden = !HO.on; if (!HO.on) return;
+    document.body.classList.toggle("ho-active", HO.on);
+    P.querySelectorAll(".ho-tabs button").forEach(function (b) { var on = b.dataset.v === HO.view; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
+    var body = P.querySelector(".ho-body");
+    if (!HO.data) { body.innerHTML = HO.err ? '<p class="ho-mute">Outlook file did not load (' + esc(HO.err) + ').</p>' : '<p class="ho-mute">Loading\u2026</p>'; return; }
+    var m = HO.data.meta, ds = HO.data.days, d = day();
+    P.querySelector(".ho-sub").textContent = dname(m.window[0], { month: "short", day: "numeric" }) + " \u2013 " + dname(m.window[1], { month: "short", day: "numeric" }) + " \u00b7 estimate";
+    var hd = '<p class="ho-mute ho-small">' + esc(VIEWS[HO.view].s) + '. Color = change vs a normal early-December day of the same weekday' + (HO.view === "ret" ? ' (domestic drop-off demand).' : '. Orange bars = +15% or more.') + '</p>';
+    /* calendar */
+    var first = ds[0].date.split("-"), pad = new Date(Date.UTC(+first[0], +first[1] - 1, +first[2])).getUTCDay();
+    var cal = '<div class="ho-cal">' + ["S", "M", "T", "W", "T", "F", "S"].map(function (x) { return '<i>' + x + '</i>'; }).join("");
+    for (var k = 0; k < pad; k++) cal += '<span class="ho-pad"></span>';
+    ds.forEach(function (x) {
+      var p = HO.view === "ret" ? (x.dropoff_dom.spike_pct || 0) : spike(x);
+      cal += '<button type="button" data-d="' + x.date + '" class="ho-day ' + cls(p) + (x.date === d.date ? " sel" : "") + (x.holiday ? " hol" : "") + '" aria-label="' + dname(x.date, { weekday: "long", month: "short", day: "numeric" }) + ', ' + pct(p) + ' vs normal"><b>' + +x.date.slice(8) + '</b><small>' + pct(p) + '</small></button>';
+    });
+    cal += '</div><div class="ho-key"><span class="s3"></span>+30%+ <span class="s2"></span>+15\u201330% <span class="s1"></span>0\u201315% <span class="s0"></span>below normal</div>';
+    var det = '<div class="ho-h">' + dname(d.date, { weekday: "long", month: "long", day: "numeric" }) + '</div><div class="ho-notes">' + notes(d) + '</div>';
+    if (HO.view === "ret") {
+      var r = d.return || [];
+      det += r.length ? '<ul class="ho-list">' + r.map(function (x) { return '<li><b>' + hr(x.hour) + '</b> ' + (x.kind === "expect empty return" ? '<span class="ho-sp s0">expect empty return</span>' : '<span class="ho-sp s3">reposition to F/E curb</span>') + '</li>'; }).join("") + '</ul>' : '<p class="ho-mute">No heavy domestic drop-off hours this day.</p>';
+      det += '<p class="ho-mute ho-small">Domestic terminal: drop-off only for you. "Reposition" = the international curb (F/E) is busy in the hour after a heavy drop-off hour. "Expect empty return" = drop-offs are heavy but the F/E curb is quiet. Estimate from TSA and CBP history.</p>';
+    } else {
+      var s = ser(d), B = tot(s.b), Nn = tot(s.n), p = Nn ? 100 * (B / Nn - 1) : 0;
+      det += '<div class="ho-kpis"><div><span>' + (HO.view === "pick" ? "Intl passengers to the curb" : "Trips toward ATL (people)") + '</span><b>\u2248' + N(B) + '</b></div><div><span>vs normal</span><b class="ho-sp ' + cls(p) + '">' + pct(p) + '</b></div></div>';
+      det += '<div class="ho-chart"></div><div class="ho-leg"><span><i class="lb" style="background:' + (HO.view === "pick" ? "#38bdf8" : "#a78bfa") + '"></i>estimate</span><span><i class="lo"></i>+15% or more</span><span><i class="ln"></i>normal day</span><span><i class="lr"></i>low\u2013high</span></div>';
+      det += '<div class="ho-h2">Busiest hours</div><ol class="ho-list">' + topHours(d, 4) + '</ol>';
+    }
+    /* ranked spike days for this view */
+    var rk = ds.map(function (x) { return { d: x.date, p: HO.view === "ret" ? (x.dropoff_dom.spike_pct || 0) : spike(x) }; }).sort(function (a, b) { return b.p - a.p; }).slice(0, 5);
+    var top = '<div class="ho-h2">Biggest spikes</div><ol class="ho-rank">' + rk.map(function (x) { return '<li data-d="' + x.d + '"><span>' + dname(x.d, { weekday: "short", month: "short", day: "numeric" }) + '</span><b class="ho-sp ' + cls(x.p) + '">' + pct(x.p) + '</b></li>'; }).join("") + '</ol>';
+    var ctx = '<p class="ho-mute ho-small">Domestic arrivals: context only (no rideshare pickups for you there); no free hourly schedule, so they are not charted. ' +
+      'Method: ' + esc(m.label) + '. Drop-offs from TSA checkpoint counts shifted 45\u201375 min earlier; pickups from CBP counts shifted 15\u201345 min later. Normal = ' + esc(m.normal_definition) + '. Sources: TSA FOIA throughput, CBP Airport Wait Times, AAA, NWS, school calendars.</p>';
+    body.innerHTML = hd + cal + det + top + ctx;
+    var ch = body.querySelector(".ho-chart"); if (ch) ch.appendChild(chart(d));
+  }
+  function load() {
+    fetch(SRC + "?t=" + Math.floor(Date.now() / 600000)).then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }).then(function (d) {
+      HO.data = d; var t = todayET(); HO.day = d.days.some(function (x) { return x.date === t; }) ? t : d.days[0].date; render();
+    }).catch(function (e) { HO.err = String(e && e.message || e); render(); });
+  }
+  function setOn(v) { if (v === HO.on) return; HO.on = v; document.body.classList.toggle("ho-active", v); if (v && !HO.data) load(); render(); }
+  function sync() { setOn(typeof state !== "undefined" && state.mode === "airport"); }
+  document.addEventListener("click", function (ev) { if (ev.target.closest("#modes button")) setTimeout(sync, 0); }, true);
+  function boot() { setTimeout(sync, 400); var q = new URLSearchParams(location.search); if (q.get("airport") === "1") { var b = document.querySelector('#modes button[data-mode="airport"]'); if (b && !(typeof state !== "undefined" && state.mode === "airport")) b.click(); } }
+  if (map.loaded && map.loaded()) boot(); else map.on("load", boot);
+  window.__ho = HO;
+})();

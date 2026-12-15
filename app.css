@@ -519,3 +519,41 @@ body.pm-active #dock{display:none!important}
 
 #card a,#intel a,#source-drawer a{color:#93c5fd}
 @media (min-width:641px){#legend{max-height:calc(100vh - 300px);overflow-y:auto}}
+
+/* v30 airport holiday outlook */
+.ho-panel{position:fixed;right:64px;top:118px;width:360px;max-height:calc(100vh - 200px);overflow:auto;z-index:6;padding:10px 12px;border-radius:12px;font-size:13px;color:#e5e7eb}
+.ho-top{display:flex;justify-content:space-between;align-items:center}
+.ho-fold{background:none;border:0;color:inherit;font:inherit;padding:4px 0;text-align:left;cursor:pointer}
+.ho-sub{color:#9ca3af;font-size:12px}
+.ho-tabs{display:flex;gap:4px;margin:6px 0}
+.ho-tabs button{flex:1;min-height:32px;border:1px solid #334155;background:#0f172a;color:#cbd5e1;border-radius:8px;font:inherit;font-size:12px;cursor:pointer}
+.ho-tabs button.on{background:#1e3a5f;border-color:#38bdf8;color:#f8fafc}
+.ho-mute{color:#9ca3af}.ho-small{font-size:11.5px;line-height:1.4}
+.ho-cal{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;margin:6px 0 4px}
+.ho-cal i{font-style:normal;text-align:center;color:#64748b;font-size:10.5px}
+.ho-day{border:1px solid transparent;border-radius:7px;padding:3px 0;min-height:40px;color:#e5e7eb;font:inherit;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1}
+.ho-day b{font-size:13px}.ho-day small{font-size:10px;opacity:.9}
+.ho-day.sel{border-color:#f8fafc}.ho-day.hol b{text-decoration:underline;text-underline-offset:2px}
+.s3{background:#b45309}.s2{background:#92400e99}.s1{background:#1e293b}.s0{background:#0f172a;color:#94a3b8}
+.ho-key{display:flex;gap:8px;align-items:center;font-size:10.5px;color:#94a3b8;flex-wrap:wrap}
+.ho-key span{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:-4px}
+.ho-h{font-weight:700;margin:10px 0 4px}.ho-h2{font-weight:600;margin:10px 0 4px;color:#cbd5e1}
+.ho-notes{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px}
+.ho-tag{font-size:11px;padding:2px 6px;border-radius:6px;background:#1e293b;color:#cbd5e1}
+.t-hol{background:#7c2d12;color:#fed7aa}.t-ev{background:#312e81;color:#c7d2fe}.t-sch{background:#14532d;color:#bbf7d0}.t-wx{background:#7f1d1d;color:#fecaca}
+.ho-kpis{display:flex;gap:10px;margin:4px 0}.ho-kpis div{flex:1;background:#0f172a;border-radius:8px;padding:6px 8px}
+.ho-kpis span{display:block;font-size:11px;color:#94a3b8}.ho-kpis b{font-size:16px}
+.ho-sp{padding:0 5px;border-radius:5px;font-weight:600}
+.ho-chart{margin-top:6px}
+.ho-leg{display:flex;gap:10px;flex-wrap:wrap;font-size:10.5px;color:#94a3b8;margin-top:2px}
+.ho-leg i{display:inline-block;width:10px;height:8px;margin-right:4px;vertical-align:middle}
+.ho-leg .lb{background:#38bdf8}.ho-leg .lo{background:#f59e0b}.ho-leg .ln{border-top:1px dashed #e5e7eb;height:0}.ho-leg .lr{width:1px;height:10px;background:#e2e8f0}
+.ho-list,.ho-rank{margin:0;padding-left:18px}.ho-list li,.ho-rank li{margin:3px 0}
+.ho-rank li{cursor:pointer;display:list-item}.ho-rank li span{display:inline-block;min-width:110px}
+.ho-rng{color:#94a3b8;font-size:11px}
+.ho-panel.ho-min .ho-tabs,.ho-panel.ho-min .ho-body{display:none}
+@media (max-width:640px){
+ .ho-panel{left:8px;right:8px;top:auto;bottom:8px;width:auto;max-height:52vh;padding:8px 10px;border-radius:14px}
+ body.ho-active #dock,body.ho-active #m-fab{display:none!important}
+ .ho-day{min-height:44px}
+}
