@@ -3742,3 +3742,91 @@ document.addEventListener("keydown", (event) => {
   if (map.loaded && map.loaded()) boot(); else map.on("load", boot);
   window.__ho = HO;
 })();
+
+/* ===== CityPulse: ATL Airport Queue Zone (v31). User-provided staging/queue boundary, display only; not used in any score. ===== */
+(function () {
+  "use strict";
+  var SRC = "data/airport/queue_zone.geojson", ID = "atl-queue";
+  var QZ = { data: null, popup: null, tip: null };
+  function ready() { return map.getSource(ID); }
+  function addLayers(fc) {
+    if (ready()) return true;
+    try { map.getStyle(); } catch (e) { return false; }
+    map.addSource(ID, { type: "geojson", data: fc });
+    map.addLayer({ id: ID + "-fill", type: "fill", source: ID, paint: {
+      "fill-color": "#ffffff",
+      "fill-opacity": ["interpolate", ["linear"], ["zoom"], 9, 0.03, 11.5, 0.06, 13.5, 0.10, 16, 0.12] } });
+    map.addLayer({ id: ID + "-line", type: "line", source: ID, layout: { "line-join": "round", "line-cap": "round" }, paint: {
+      "line-color": "#ffffff",
+      "line-width": ["interpolate", ["linear"], ["zoom"], 9, 0.8, 11.5, 1.3, 13.5, 2.2, 16, 3],
+      "line-opacity": ["interpolate", ["linear"], ["zoom"], 9, 0.45, 11.5, 0.75, 13.5, 0.95] } });
+    return true;
+  }
+  function ensure() {
+    if (ready()) return;
+    if (QZ.data) { addLayers(QZ.data); return; }
+    fetch(SRC).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }).then(function (fc) {
+      QZ.data = fc; if (!addLayers(fc)) map.once("idle", ensure);
+    }).catch(function () { /* zone file unavailable: leave the map unchanged */ });
+  }
+  function hit(point) {
+    if (!map.getLayer(ID + "-fill")) return false;
+    var tp = window.matchMedia && matchMedia("(pointer: coarse)").matches ? 6 : 3;
+    var bb = [[point.x - tp, point.y - tp], [point.x + tp, point.y + tp]];
+    return map.queryRenderedFeatures(bb, { layers: [ID + "-fill"] }).length > 0;
+  }
+  function hideCard() { var c = document.getElementById("card"); if (c) c.hidden = true; }
+  function showPopup(lngLat) {
+    if (QZ.popup) QZ.popup.remove();
+    QZ.popup = new maplibregl.Popup({ className: "qz-pop", closeButton: true, closeOnClick: true, offset: 10, maxWidth: "240px" })
+      .setLngLat(lngLat).setHTML('<div class="qz-title">ATL Airport Queue Zone</div>').addTo(map);
+  }
+  /* Runs before the map's own click handlers: a tap on the zone shows only its label. */
+  map.getCanvas().addEventListener("click", function (ev) {
+    var rect = map.getCanvas().getBoundingClientRect();
+    var pt = { x: ev.clientX - rect.left, y: ev.clientY - rect.top };
+    if (!hit(pt)) return;
+    ev.stopImmediatePropagation();
+    hideCard();
+    showPopup(map.unproject([pt.x, pt.y]));
+    setTimeout(hideCard, 0);
+  }, true);
+  map.on("mousemove", function (e) {
+    if (!window.matchMedia || !matchMedia("(hover: hover)").matches) return;
+    if (!hit(e.point)) { if (QZ.tip) { QZ.tip.remove(); QZ.tip = null; } return; }
+    if (!QZ.tip) QZ.tip = new maplibregl.Popup({ className: "qz-pop qz-tip", closeButton: false, closeOnClick: false, offset: 12 }).setHTML('<div class="qz-title">ATL Airport Queue Zone</div>');
+    QZ.tip.setLngLat(e.lngLat).addTo(map);
+  });
+  function focus() {
+    if (!QZ.data) return;
+    var cs = QZ.data.features[0].geometry.coordinates[0], b = new maplibregl.LngLatBounds(cs[0], cs[0]);
+    cs.forEach(function (c) { b.extend(c); });
+    var mob = window.innerWidth <= 640;
+    map.fitBounds(b, { padding: mob ? { top: 70, bottom: 120, left: 24, right: 24 } : { top: 90, bottom: 60, left: 60, right: 60 }, duration: 900 });
+  }
+  function addAirportLink() {
+    var P = document.getElementById("ho-panel");
+    if (!P || P.querySelector(".qz-link")) return !!P;
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "qz-link"; b.textContent = "Show ATL Airport Queue Zone";
+    b.addEventListener("click", function (ev) { ev.stopPropagation(); focus(); });
+    P.appendChild(b);
+    return true;
+  }
+  function boot() {
+    ensure();
+    map.on("style.load", function () { setTimeout(ensure, 50); });
+    addAirportLink();
+    document.addEventListener("click", function (ev) { if (ev.target.closest && ev.target.closest("#modes button")) setTimeout(addAirportLink, 300); }, true);
+    var q = new URLSearchParams(location.search);
+    if (q.get("queue") === "1") (function waitData(n) { if (QZ.data && ready()) { setTimeout(focus, 300); return; } if (n < 120) setTimeout(function () { waitData(n + 1); }, 250); })(0);
+  }
+  /* Do not wait for map "load": it can stall while tiles stream. Poll until the style accepts sources. */
+  (function waitStyle(n) {
+    var ok = false; try { ok = map.isStyleLoaded() || !!map.getStyle(); } catch (e) { ok = false; }
+    if (ok) { boot(); return; }
+    if (n < 240) setTimeout(function () { waitStyle(n + 1); }, 250);
+  })(0);
+  QZ.focus = focus;
+  window.__qz = QZ;
+})();

@@ -557,3 +557,11 @@ body.pm-active #dock{display:none!important}
  body.ho-active #dock,body.ho-active #m-fab{display:none!important}
  .ho-day{min-height:44px}
 }
+/* v31: ATL Airport Queue Zone popup and Airport-tab link */
+.qz-pop .maplibregl-popup-content { background: rgba(14,17,22,0.92); color: #fff; border: 1px solid rgba(255,255,255,0.55); border-radius: 8px; padding: 7px 12px; box-shadow: 0 4px 18px rgba(0,0,0,0.45); font-size: 13px; }
+.qz-pop .maplibregl-popup-tip { border-top-color: rgba(14,17,22,0.92); border-bottom-color: rgba(14,17,22,0.92); }
+.qz-pop .maplibregl-popup-close-button { color: #cbd5e1; font-size: 16px; padding: 0 5px; }
+.qz-pop .qz-title { font-weight: 600; letter-spacing: 0.01em; white-space: nowrap; }
+.qz-tip { pointer-events: none; }
+.qz-link { display: block; margin: 6px 12px 10px; padding: 5px 10px; background: transparent; color: #f1f5f9; border: 1px solid rgba(255,255,255,0.45); border-radius: 999px; font: inherit; font-size: 12px; cursor: pointer; }
+.qz-link:hover { background: rgba(255,255,255,0.08); }

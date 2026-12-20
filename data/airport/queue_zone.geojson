@@ -1,0 +1,84 @@
+{
+ "type": "FeatureCollection",
+ "metadata": {
+  "name": "ATL Airport Queue Zone",
+  "source": "Traced from a driver-app screenshot provided by Ty (Dec 20, 2026); vertices georeferenced to OpenStreetMap streets north of ATL (Myrtle St, Madison St, Virginia Ave, I-85 interchange).",
+  "note": "User-provided staging/queue boundary. Display only; not used in any score or estimate."
+ },
+ "features": [
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "ATL Airport Queue Zone",
+    "kind": "User-provided staging/queue boundary"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -84.440563,
+       33.659168
+      ],
+      [
+       -84.435519,
+       33.659126
+      ],
+      [
+       -84.435568,
+       33.658484
+      ],
+      [
+       -84.43313,
+       33.65849
+      ],
+      [
+       -84.432533,
+       33.659009
+      ],
+      [
+       -84.430463,
+       33.658954
+      ],
+      [
+       -84.430493,
+       33.657819
+      ],
+      [
+       -84.427173,
+       33.657856
+      ],
+      [
+       -84.427174,
+       33.661218
+      ],
+      [
+       -84.427888,
+       33.661095
+      ],
+      [
+       -84.430909,
+       33.659252
+      ],
+      [
+       -84.432283,
+       33.659306
+      ],
+      [
+       -84.431366,
+       33.659872
+      ],
+      [
+       -84.440585,
+       33.659825
+      ],
+      [
+       -84.440563,
+       33.659168
+      ]
+     ]
+    ]
+   }
+  }
+ ]
+}
